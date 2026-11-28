@@ -1118,7 +1118,7 @@ main[data-view="cards"] .actions { flex-wrap: nowrap; gap: 8px; padding-left: 12
 main[data-view="cards"] .actions .btn { padding: 0 14px; white-space: nowrap; }
 /* 우리말은 낱말 중간에서 줄을 바꾸지 않는다 */
 main { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
-main [lang="ja"] { word-break: normal; }
+main [lang="ja"] { word-break: normal; line-break: strict; text-wrap: wrap; }
 main[data-view="me"] .bar i { background-color: var(--pri); }
 .mockscore .passmark { position: static; flex: none; margin-left: 12px; align-self: center; }
 .choice.hit rt, .choice.ok rt, .choice.right rt, .choice.good rt { color: var(--ink); }
@@ -1129,3 +1129,8 @@ main[data-view="me"] .bar i { background-color: var(--pri); }
 .feedback rt { color: var(--ink); }
 .rcbox img { width: auto; max-width: 100%; max-height: calc(100dvh - 190px); margin: 0 auto; }
 .rcbox .actions { flex-wrap: nowrap; }
+/* 일본어 줄바꿈: 낱말 덩어리 사이에서만 */
+.bs { display: inline-block; max-width: 100%; text-indent: 0; }
+.choice.miss .bs { text-decoration: line-through; }
+.feedback .fbtext [lang="ja"], .feedback span[lang="ja"] { display: inline !important; }
+.feedback .bs { display: inline-block !important; }

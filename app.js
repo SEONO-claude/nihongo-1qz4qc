@@ -470,12 +470,61 @@ window.addEventListener('popstate', e => {
   if (s.v === 'talk' && s.scene) { state.talkScene = s.scene; render() }
 })
 
+// 일본어 문장을 낱말 덩어리(조사·어미까지 한 덩어리)로 묶어, 덩어리 사이에서만 줄이 바뀌게 한다
+const PHRASE_ATOM = /<ruby>.*?<\/ruby>|<span class="blank">.*?<\/span>|<[^>]+>|&[a-z#0-9]+;|[^]/gu
+function phraseKind(a) {
+  if (a.startsWith('<ruby')) return 'K'
+  if (a.startsWith('<span class="blank')) return 'B'
+  if (/^[一-鿿々〆]$/.test(a)) return 'K'
+  if (/^[ァ-ヺー]$/.test(a)) return 'T'
+  if (/^[、。，．！？!?」』）)…]$/.test(a)) return 'P'
+  if (/^[「『（(]$/.test(a)) return 'O'
+  if (/^[ぁ-ゖ]$/.test(a)) return 'H'
+  return /^\s$/.test(a) ? 'S' : 'N'
+}
+function phraseChunks(html) {
+  const open = [], wait = [], out = []
+  let cur = '', n = 0, prev = ''
+  const name = t => t.match(/^<(\w+)/)[1]
+  const cut = () => {
+    if (!n) return
+    out.push(`<span class="bs">${cur}${[...open].reverse().map(t => `</${name(t)}>`).join('')}</span>`)
+    cur = open.join(''); n = 0
+  }
+  const atoms = html.match(PHRASE_ATOM) || [], isTag = a => a.startsWith('<') && !a.startsWith('<ruby') && !a.startsWith('<span class="blank')
+  const after = i => { do i++; while (atoms[i] && isTag(atoms[i])); return atoms[i] || '' }
+  for (const [i, a] of atoms.entries()) {
+    if (a.startsWith('</')) { if (open.length) { cur += a; open.pop() } continue }
+    if (isTag(a)) { wait.push(a); continue }
+    const nx = after(i), k = (a === 'お' || a === 'ご') && 'K'.includes(phraseKind(nx || ' ')) ? 'O' : phraseKind(a)
+    const brk = n && prev !== 'O' && (
+      (k === 'B' || k === 'O') || (prev === 'P' && k !== 'P') || (prev === 'S' && k !== 'S')
+      || (k === 'K' && 'HBT'.includes(prev)) || (k === 'T' && 'HBK'.includes(prev))
+      || (k === 'N' && 'HB'.includes(prev)) || (prev === 'W' && k !== 'P' && !/^[、も]/.test(a)))
+    if (brk) cut()
+    for (const t of wait.splice(0)) { cur += t; open.push(t) }
+    cur += a; n++
+    // 조사 を, 그리고 한자·가타카나 바로 뒤의 は·が 다음에서는 끊어도 된다 (上がる 같은 어미는 빼고)
+    prev = n > 1 && (a === 'を' || ('KT'.includes(prev) && (a === 'は' || (a === 'が' && !/^[らりるれろっん]/.test(nx))))) ? 'W' : k
+  }
+  cut()
+  return out.join('')
+}
+function wrapPhrases(root) {
+  for (const el of root.querySelectorAll('[lang="ja"]')) {
+    if (el.closest('.masu-row, .opool, .oline, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, svg, br')) continue
+    const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
+    if (n >= 7) el.innerHTML = phraseChunks(el.innerHTML)
+  }
+}
+
 function render() {
   const navV = ['conj', 'kanji'].includes(state.view) ? 'cards' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
   app.dataset.view = state.view
   app.innerHTML = VIEWS[state.view]()
+  wrapPhrases(app)
   // 한 번만 보여 줄 움직임은 그린 뒤 끈다
   if (state.view === 'home' && state.stampedNow) { state.stampedNow = false; setTimeout(SFX.stamp, 400) }
   state.slide = null

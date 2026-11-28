@@ -578,7 +578,7 @@ function makeTalkQuestion(key) {
   const s = talkScene(sid), l = s.lines[Number(idx)]
   const tag = ` <span class="gqlv">${s.name}</span>`
   const review = `<span class="jp" lang="ja">${furi(l.jp)}</span><span class="dim">${l.ko}</span>`
-  const right = l.note || l.ko, wrong = `${furi(l.jp)} = ${l.ko}${l.note ? ' · ' + l.note : ''}`
+  const right = l.note || l.ko, wrong = `<span lang="ja">${furi(l.jp)}</span> = ${l.ko}${l.note ? ' · ' + l.note : ''}`
   // 오답은 문장마다 감수한 것(data/talkq.js)만 쓴다
   const tq = talkQ(sid, idx)
   if (type === 'tw') {
@@ -589,7 +589,7 @@ function makeTalkQuestion(key) {
   }
   if (type === 'tm') {
     if (!tq.tm) return null
-    return { key, mode: 'talk', review, right: l.when, wrong: `${furi(l.jp)} = ${l.ko}`,
+    return { key, mode: 'talk', review, right: l.when, wrong: `<span lang="ja">${furi(l.jp)}</span> = ${l.ko}`,
       head: `<div class="gsent" lang="ja">${furi(l.jp)}</div>`, prompt: `상대가 한 말의 뜻은${tag}`,
       choices: shuffle([l.ko, ...tq.tm].map(x => ({ html: x, ok: x === l.ko, ko: true }))) }
   }
@@ -624,7 +624,7 @@ function makeOnoQuestion(key) {
   const pick3 = f => { const out = [], seen = new Set([f(o)]); for (const x of pool) { if (out.length >= 3) break; if (x.word === o.word) continue; if (!seen.has(f(x))) { seen.add(f(x)); out.push(f(x)) } } return out }
   const right = `${o.word} = ${o.meaning}${o.ko ? ` (${o.ko})` : ''}`
   const review = `<span class="jp" lang="ja">${o.word}</span><span class="dim">${o.meaning}${o.ko ? ` · ${o.ko}` : ''}</span>`
-  const ex = `${furi(o.example.jp.replace(/［|］/g, ''))} · ${o.example.ko}`
+  const ex = `<span lang="ja">${furi(o.example.jp.replace(/［|］/g, ''))}</span> · ${o.example.ko}`
   if (type === 'om') return { key, mode: 'ono', review, right: ex, wrong: ex,
     head: `<div class="gq onoq" lang="ja">${o.word}</div>`, prompt: `무슨 뜻일까요${tag}`,
     choices: shuffle([o.meaning, ...pick3(x => x.meaning)].map(x => ({ html: x, ok: x === o.meaning, ko: true }))) }
