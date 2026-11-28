@@ -1127,3 +1127,5 @@ main[data-view="me"] .bar i { background-color: var(--pri); }
 .quizbar > .btn.icon-only { width: 44px; }
 .questhead p { font-size: 14px; letter-spacing: -0.02em; }
 .feedback rt { color: var(--ink); }
+.rcbox img { width: auto; max-width: 100%; max-height: calc(100dvh - 190px); margin: 0 auto; }
+.rcbox .actions { flex-wrap: nowrap; }

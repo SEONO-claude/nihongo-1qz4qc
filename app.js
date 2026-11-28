@@ -1208,38 +1208,52 @@ function masterCount(prefix) { return Object.entries(progress.master || {}).filt
 // 졸업 성적표: 그림으로 그려 길게 눌러 저장하거나 공유
 async function showReportCard(schoolId) {
   const sc = schoolOf(schoolId) || SCHOOLS[0], stages = STAGES.filter(s => s.school === sc.id)
-  const W = 1080, H = 1720, c = document.createElement('canvas'); c.width = W; c.height = H
+  // 학년마다 한 줄: 1학기 · 2학기 성적 (졸업 시험은 한 칸)
+  const rows = []
+  for (const st of stages) { const key = st.grade || st.name, row = rows.find(x => x.key === key); row ? row.list.push(st) : rows.push({ key, list: [st] }) }
+  const marks = stages.map(st => progress.stages[st.id] || 0), done = marks.every(n => n)
+  const grown = growth()
+  const stats = [['성적', [3, 2, 1].map(n => `${gradeOf(n)} ${marks.filter(m => m === n).length}`).join(' · ')], ['이번 달 출석', `${monthDays().length}일`], ['고친 답', `${grown.fixed}문제`], ['배지', `${progress.badges.length}개`]]
+  const L = 120, R = 960, T = 440, HEAD = 76, RH = 96, tableEnd = T + HEAD + rows.length * RH, statTop = tableEnd + 60
+  const W = 1080, H = statTop + 500, c = document.createElement('canvas'); c.width = W; c.height = H
   const g = c.getContext('2d')
   const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src })
-  try { await document.fonts.ready } catch { /* 글꼴 없이 */ }
-  const cat = await load(catImage(buddy()))
+  try { await Promise.all([document.fonts.load('700 110px "Noto Serif JP"', '成績表卒'), document.fonts.load('44px Jua', '성적표')]); await document.fonts.ready } catch { /* 글꼴 없이 */ }
+  const cat = await load(catImage(buddy(), sc.id))
+  const text = (t, x, y, size, color, align = 'center', font = 'Jua, sans-serif') => { g.font = `${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y) }
   g.fillStyle = '#fff9f0'; g.fillRect(0, 0, W, H)
   g.strokeStyle = '#c9a45c'; g.lineWidth = 10; g.strokeRect(40, 40, W - 80, H - 80)
   g.strokeStyle = '#e2c88f'; g.lineWidth = 3; g.strokeRect(62, 62, W - 124, H - 124)
-  g.fillStyle = '#3a2e1f'; g.textAlign = 'center'
-  g.font = '700 110px "Noto Serif JP", "Yu Mincho", serif'; g.fillText('成績表', W / 2, 230)
-  g.font = '48px Jua, sans-serif'; g.fillText(`${sc.name} 일본어 성적표`, W / 2, 310)
-  g.font = '34px Jua, sans-serif'; g.fillStyle = '#8b6d3f'; g.fillText(rankName(), W / 2, 370)
-  // 학년마다 한 줄: 1학기 · 2학기 성적 (졸업 시험은 한 칸)
-  g.textAlign = 'left'
-  const rows = []
-  for (const st of stages) { const key = st.grade || st.name, row = rows.find(x => x.key === key); row ? row.list.push(st) : rows.push({ key, list: [st] }) }
+  g.font = '700 110px "Noto Serif JP", "Yu Mincho", serif'; g.fillStyle = '#3a2e1f'; g.textAlign = 'center'; g.fillText('成績表', W / 2, 220)
+  text(`${sc.name} 일본어 성적표`, W / 2, 300, 48, '#3a2e1f')
+  text(done ? `${sc.name} 과정을 모두 마쳤어요` : rankName(), W / 2, 362, 34, '#7a5c2e')
+  // 표
+  const c1 = L + 300, mid = (c1 + R) / 2
+  g.fillStyle = '#fbeed8'; g.fillRect(L, T, R - L, HEAD); g.fillRect(L, T, c1 - L, tableEnd - T)
+  text('1학기', (c1 + mid) / 2, T + 50, 34, '#7a5c2e'); text('2학기', (mid + R) / 2, T + 50, 34, '#7a5c2e')
+  g.strokeStyle = '#dcc08a'; g.lineWidth = 2; g.strokeRect(L, T, R - L, tableEnd - T)
+  const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke() }
+  line(c1, T, c1, tableEnd)
+  const MARK = { 3: '#c9365f', 2: '#8a5a00', 1: '#6f6578' }
   rows.forEach((row, i) => {
-    const y = 480 + i * 84
-    g.fillStyle = '#3a2e1f'; g.font = '44px Jua, sans-serif'; g.fillText(row.key, 150, y)
-    row.list.forEach((st, k) => { const n = progress.stages[st.id] || 0; g.font = '50px Jua, sans-serif'; g.fillStyle = n ? '#c9365f' : '#e2d6c2'; g.fillText(n ? gradeOf(n) : '·', 620 + k * 110, y + 4) })
+    const y = T + HEAD + i * RH
+    line(L, y, R, y); if (row.list.length > 1) line(mid, y, mid, y + RH)
+    text(row.key, (L + c1) / 2, y + 63, 42, '#3a2e1f')
+    row.list.forEach((st, k) => {
+      const n = progress.stages[st.id] || 0, x = row.list.length > 1 ? (k ? (mid + R) / 2 : (c1 + mid) / 2) : (c1 + R) / 2
+      text(n ? gradeOf(n) : '·', x, y + 66, 50, n ? MARK[n] : '#b8a98e')
+    })
   })
-  const y0 = 480 + (rows.length - 1) * 84 + 140
-  g.strokeStyle = '#e2c88f'; g.lineWidth = 2; g.beginPath(); g.moveTo(150, y0 - 50); g.lineTo(W - 150, y0 - 50); g.stroke()
-  const stats = [['성적 수', `${gradeCount(3)} / ${STAGES.length}칸`], ['총 경험치', `${progress.xp || 0} XP`], ['마스터한 문법', `${masterCount('g:')}개`], ['마스터한 한자', `${masterCount('k:')}개`], ['배지', `${progress.badges.length} / ${BADGES.length}`]]
-  stats.forEach(([k, v], i) => { const y = y0 + i * 64; g.fillStyle = '#8b6d3f'; g.font = '38px Jua, sans-serif'; g.fillText(k, 150, y); g.fillStyle = '#3a2e1f'; g.textAlign = 'right'; g.fillText(v, 640, y); g.textAlign = 'left' })
-  if (cat) g.drawImage(cat, W - 440, y0 - 40, 340, 340)
-  // 도장
-  g.save(); g.translate(W - 190, 200); g.rotate(-0.2)
-  g.strokeStyle = '#d2402e'; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 90, 0, Math.PI * 2); g.stroke()
-  g.fillStyle = '#d2402e'; g.textAlign = 'center'; g.font = '700 96px "Noto Serif JP", serif'; g.fillText('卒', 0, 34); g.restore()
-  g.fillStyle = '#8b6d3f'; g.textAlign = 'left'; g.font = '32px Jua, sans-serif'
-  g.fillText(new Date().toLocaleDateString('ko-KR'), 150, H - 150); g.fillText('미묘한 일본어', 150, H - 105)
+  line(mid, T, mid, T + HEAD)
+  stats.forEach(([k, v], i) => { const y = statTop + 60 + i * 70; text(k, L, y, 38, '#7a5c2e', 'left'); text(v, 620, y, 40, '#3a2e1f', 'right') })
+  if (cat) g.drawImage(cat, R - 300, statTop, 300, 300)
+  // 도장: 졸업 시험까지 모두 통과했을 때만
+  if (done) {
+    g.save(); g.translate(W - 190, 200); g.rotate(-0.2)
+    g.strokeStyle = '#d2402e'; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 84, 0, Math.PI * 2); g.stroke()
+    g.fillStyle = '#d2402e'; g.textAlign = 'center'; g.font = '700 92px "Noto Serif JP", serif'; g.fillText('卒', 0, 33); g.restore()
+  }
+  text(new Date().toLocaleDateString('ko-KR'), L, H - 110, 32, '#7a5c2e', 'left'); text('미묘한 일본어', R, H - 110, 32, '#7a5c2e', 'right')
   const url = c.toDataURL('image/png')
   const el = document.createElement('div')
   el.className = 'rcover'
