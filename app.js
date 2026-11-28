@@ -591,7 +591,7 @@ function meView() {
   <div class="mehead">
     <img src="${catImage(b)}" alt="${b.name}" width="400" height="400">
     <div><span class="lvchip">${rankName()}</span><h1>내 정보</h1>
-      <p>성적 수 <b class="num">${gradeCount(3)}</b>칸 · 이번 달 출석 <b class="num">${s}</b>일 · 단짝 ${b.name}</p></div>
+      <p>성적 수 <b class="num">${gradeCount(3)}</b>칸 · 출석 <b class="num">${s}</b>일 · <span class="nw">단짝 ${b.name}</span></p></div>
   </div>
   <div class="panel stampcard"><div class="eyebrow">출석부 <span class="num">· 이번 달 ${s}일</span></div>${cells ? `<div class="stampgrid">${cells}</div>` : ''}
     <div class="hint">카드를 보거나 문제를 풀면 그날 출석 도장이 찍혀요</div></div>
@@ -617,7 +617,7 @@ function meView() {
   <div class="panel melist">
     <div class="hd">설정</div>
     <button class="merow" data-act="meSound"><span><b>소리</b><small>배경음악 · 효과음 음량, 곡 고르기</small></span><i aria-hidden="true">›</i></button>
-    <button class="merow" data-go="quiz"><span><b>고양이 친구 · 배지</b><small>퀘스트 지도 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
+    <button class="merow" data-go="quiz"><span><b>고양이 친구 · 배지</b><small>퀘스트 성적표 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
   </div>
   <div class="panel melist">
     <div class="hd">기록 보관</div>
@@ -781,7 +781,7 @@ const CARD_TYPES = {
   noun: { label: '명사', list: NOUN_LIST, prefix: 'n:' },
   high: { label: '고등 한자', list: HIGH_CARDS, prefix: 'h:' },
   ono: { label: '의성어', list: ONO_CARDS, prefix: 'o:' },
-  num: { label: '숫자 읽기', list: NUM_CARDS, prefix: 'nu:' },
+  num: { label: '숫자', list: NUM_CARDS, prefix: 'nu:' },
 }
 function cardOpen(type, x) {
   return type === 'verb' ? isOpen('verb', verbLevel(x)) : type === 'high' ? isOpen('kanji', HK_SET_GRADE[x.set]) : true
@@ -1272,7 +1272,7 @@ function talkView() {
     const board = scenes.map(s => `<span class="tcell${progress.talkStamps[s.id] ? ' on' : ''}" title="${s.name}"><span class="tstamp" lang="ja">${s.mark}</span></span>`).join('')
     const cards = scenes.map(s => {
       const seen = talkSeenCount(s), st = progress.talkStamps[s.id]
-      return `<button class="tscene${st ? ' done' : ''}" data-act="talkOpen" data-id="${s.id}">
+      return `<button class="tscene${st ? ' stamped' : ''}" data-act="talkOpen" data-id="${s.id}">
         <span class="tmark" lang="ja">${s.mark}</span>
         <span class="tbody"><b>${s.name}</b><small>${s.desc}</small><span class="tprog"><i style="width:${seen / s.lines.length * 100}%"></i></span></span>
         ${st ? '<span class="tdone" lang="ja">済</span>' : `<span class="num tcount">${seen}/${s.lines.length}</span>`}</button>`
@@ -1355,7 +1355,7 @@ function questView() {
   }).join('')
   return `
   <div class="questhead">${mascot('mascot')}<div><span class="lvchip">${rankName()}</span><h1>일본어 학교 퀘스트</h1>
-    <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · 배지 <b class="num">${progress.badges.length}</b> / ${BADGES.length}</p></div></div>
+    <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">배지 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
   <div class="questbar"><button class="btn pri" data-act="questContinue">이어서 도전</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
   ${schools}
   <section class="panel catbox">
@@ -1410,7 +1410,7 @@ function stageDoneView() {
       <b>${buddy().name}도 ${sc.id === 'elem' ? '중학교' : '고등학교'} 교복으로 갈아입었어요</b><small>친구들 모두 함께 자랐어요</small></div>` : ''}
     ${rewardsHTML(qz)}
     ${list}
-    <div class="actions">${nextBtn}<button class="btn" data-act="toMap">퀘스트 지도</button></div>
+    <div class="actions">${nextBtn}<button class="btn" data-act="toMap">성적표 보기</button></div>
   </div>`
 }
 
@@ -1428,13 +1428,13 @@ function quizHeader() {
   if (state.quizMode === 'stage') {
     const st = STAGES.find(s => s.id === state.stage), sc = schoolOf(st.school)
     return `<div class="stagebar" style="--c:var(--${sc.color});--ct:var(--${sc.color}-t)">
-      <button class="btn icon-only" data-act="toMap" aria-label="퀘스트 지도로">${icon('left')}</button>
+      <button class="btn icon-only" data-act="toMap" aria-label="퀘스트 성적표로">${icon('left')}</button>
       <div class="stagename"><small>${sc.name}</small><b>${st.name}</b></div>
       <span class="stagegoal">${stageSize(st)}문제 중 ${passNeed(st)}개 이상</span></div>`
   }
   const modes = [['verb', '동사'], ['kanji', '한자'], ['grammar', '문법'], ['talk', '회화'], ['num', '숫자'], ['ono', '의성어']]
     .map(([m, label]) => `<button class="${state.quizMode === m ? 'on' : ''}" data-act="quizMode" data-mode="${m}">${label}</button>`).join('')
-  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="퀘스트 지도로">${icon('left')}</button>`
+  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="퀘스트 성적표로">${icon('left')}</button>`
   // 한 줄로: [←][동사 | 한자 | 문법] + 동사는 수준, 한자는 학년, 문법은 급수 고르기
   const grades = state.quizMode === 'verb'
     ? `<select class="gradesel" data-act="verbLevelSel" aria-label="동사 수준 고르기">${['all', 'elem', 'mid', 'high'].map(l => { const lock = l !== 'all' && !isOpen('verb', l); return `<option value="${l}" ${state.verbQuizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 동사 전체' : `${VERB_LEVELS[l]} 동사${lock ? ' (잠김)' : ''}`}</option>` }).join('')}</select>`
@@ -1666,7 +1666,7 @@ function soundScoreHTML() {
   if (!a.length) return ''
   const n = a.length * SOUND_TEST, pre = a.reduce((t, x) => t + x.pre, 0), post = a.reduce((t, x) => t + x.post, 0)
   return `<div class="panel growcard"><div class="eyebrow">한국 소리로 읽기 <span class="num">· ${a.length} / ${SOUND.length}</span></div>
-    <p class="growline">처음 보는 낱말 ${n}개 중 배우기 전 <b class="num">${pre}</b>개, 배운 뒤 <b class="num">${post}</b>개</p></div>`
+    <p class="growline">처음 보는 낱말 ${n}개 중<br>배우기 전 <b class="num">${pre}</b>개 → 배운 뒤 <b class="num">${post}</b>개</p></div>`
 }
 
 // ───── 다시 풀기: 틀린 문제를 그 수업 안에서 한 번 더 ─────

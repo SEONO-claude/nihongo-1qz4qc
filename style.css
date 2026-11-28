@@ -716,7 +716,7 @@ main[data-view="talk"] { --acc: var(--sky); --acc-d: var(--sky-d); --acc-t: var(
 .tscene { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform 150ms var(--spring); }
 .tscene:active { transform: scale(0.98); }
 .tmark { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; background: var(--sky); color: #fff; font-family: var(--mincho); font-size: 24px; font-weight: 600; box-shadow: 0 3px 0 var(--sky-d); }
-.tscene.done .tmark { background: var(--leaf); box-shadow: 0 3px 0 var(--leaf-d); }
+.tscene.stamped .tmark { background: var(--leaf); box-shadow: 0 3px 0 var(--leaf-d); }
 .tbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tbody b { font-family: var(--round); font-size: 17px; font-weight: 400; }
 .tbody small { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1024,7 +1024,7 @@ main[data-view="grammar"] { --acc-ink: var(--mint-ink); }
 .buddytag { background: var(--pri); }
 .catcard.on small { color: var(--ink-2); }
 .tmark { background: var(--sky-d); }
-.tscene.done .tmark { background: var(--leaf-d); }
+.tscene.stamped .tmark { background: var(--leaf-d); }
 .mockscore .passmark, .biggrade span { color: var(--red-ink); border-color: var(--red-ink); }
 .biggrade.g2 span { color: var(--sun-ink); border-color: var(--sun-ink); }
 span.gmark.g2 { color: var(--sun-ink); border-color: var(--sun-ink); }
@@ -1080,3 +1080,50 @@ span.gmark.g2 { color: var(--sun-ink); border-color: var(--sun-ink); }
 .sndscore i { font-style: normal; font-size: 24px; color: var(--ink-3); }
 .quietnote { margin: 8px 0 16px; text-align: center; font-size: 14px; color: var(--ink-2); }
 .stamp, .row .num.key { color: var(--red-ink); }
+
+/* ───── v66 전체 점검 ───── */
+.filters button { min-height: 44px; }
+.filters button.on { background: var(--pri); border-color: var(--pri); color: #fff; }
+.filters button.on .num { color: #fff; opacity: 1; }
+.cardtabs button { justify-content: center; }
+.mean span { margin-left: 8px; vertical-align: middle; }
+.nw { white-space: nowrap; }
+.gsimbtn small, .twho { font-size: 12px; }
+.tdone, .tcell.on .tstamp, .tstamp.big { color: var(--red-ink); border-color: currentColor; }
+.tscene { width: 100%; }
+/* 출석부: 날짜는 위, 도장은 아래 */
+.stampcell { aspect-ratio: 4 / 5; }
+.stampday { left: 0; right: 0; text-align: center; }
+.stamp { inset: auto 0 3px; margin: 0 auto; width: 72%; aspect-ratio: 1; }
+/* 자유 연습 막대: 첫 줄 과목, 둘째 줄 고르기 */
+.quizbar { flex-wrap: wrap; }
+.quizbar > .btn.icon-only { flex: none; width: 46px; padding: 0; }
+.quizbar .tabs { flex: 1; min-width: 0; padding-left: 2px; padding-right: 2px; }
+.quizbar .tabs button { flex: 1; height: 44px; min-width: 0; padding: 0 2px; white-space: nowrap; }
+.quizbar .gradesel { flex: 1 1 100%; height: 44px; }
+.choice.miss rt { color: var(--ink); }
+.growcard .bar i { background: var(--pri); }
+.surefixed { margin-left: 14px; margin-right: 14px; }
+.mockintro ul { text-align: left; word-break: keep-all; }
+.cathint { padding-top: 12px; }
+.feedback .ftext, .cathint, .sub, .hint, .fnote { word-break: keep-all; overflow-wrap: anywhere; }
+.sndrow { grid-template-columns: auto 1fr auto; }
+.sndrow > span:first-child { min-width: 64px; }
+.sndwhy { white-space: nowrap; }
+.cardtabs button { letter-spacing: -0.03em; }
+.adjtable td { padding-left: 8px; padding-right: 8px; }
+.adjtable th { padding-left: 14px; padding-right: 6px; white-space: nowrap; }
+.adjtable td [lang="ja"] { white-space: nowrap; }
+main[data-view="cards"] .actions { flex-wrap: nowrap; gap: 8px; padding-left: 12px; padding-right: 12px; }
+main[data-view="cards"] .actions .btn { padding: 0 14px; white-space: nowrap; }
+/* 우리말은 낱말 중간에서 줄을 바꾸지 않는다 */
+main { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+main [lang="ja"] { word-break: normal; }
+main[data-view="me"] .bar i { background-color: var(--pri); }
+.mockscore .passmark { position: static; flex: none; margin-left: 12px; align-self: center; }
+.choice.hit rt, .choice.ok rt, .choice.right rt, .choice.good rt { color: var(--ink); }
+.quizbar { column-gap: 4px; }
+.quizbar .tabs { padding-left: 0; padding-right: 0; gap: 0; }
+.quizbar > .btn.icon-only { width: 44px; }
+.questhead p { font-size: 14px; letter-spacing: -0.02em; }
+.feedback rt { color: var(--ink); }
