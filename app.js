@@ -1130,7 +1130,7 @@ const PLACE_TIERS = [
   { kanji: 6, lv: 'N4', to: 'm1', label: '중학교 1학년 1학기' },
   { kanji: 8, lv: 'N3', to: 'm3', label: '중학교 3학년 1학기' },
   { kanji: 9, lv: 'N3', to: 'h1', label: '고등학교 1학년 1학기' },
-  { kanji: 11, lv: 'N2', to: 'h3', label: '고등학교 3학년 1학기' },
+  { kanji: 12, lv: 'N2', to: 'h3', label: '고등학교 3학년 1학기' },
 ]
 function buildPlacement() {
   const out = []
@@ -1258,7 +1258,7 @@ function mockResultHTML(m) {
     <div class="mockscore"><b class="num">${m.score}</b><span>/ 180</span>${m.pass ? '<span class="hanko passmark" lang="ja">合</span>' : ''}</div>
     <p>${m.pass ? `문자·문법은 ${state.mockLevel} 합격선 수준이에요 (${m.line}점)` : `합격선 ${m.line}점까지 ${Math.max(0, m.line - m.score)}점 · 조금만 더`}</p>
     <p class="chnote">180점 만점으로 바꾼 점수예요 · 실제 시험의 독해·청해는 들어 있지 않아요</p>
-    <div class="mocksecs">${m.secs.map(x => `<div><span>${x.s}</span><b class="num">${x.r} / ${x.n}</b><i style="width:${x.n ? x.r / x.n * 100 : 0}%"></i></div>`).join('')}</div></div>`
+    <div class="mocksecs">${m.secs.filter(x => x.n).map(x => `<div><span>${x.s}</span><b class="num">${x.r} / ${x.n}</b><i style="width:${x.n ? x.r / x.n * 100 : 0}%"></i></div>`).join('')}</div></div>`
 }
 function masterCount(prefix) { return Object.entries(progress.master || {}).filter(([k, v]) => v === 3 && k.startsWith(prefix)).length }
 
@@ -1539,7 +1539,7 @@ function quizTop(qz) {
 function quizView() {
   const qz = state.quiz
   if (state.quizMode === 'mock' && state.mockIntro) return quizHeader() + `<div class="panel mockintro">
-    <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>문자 10 · 문법 15 · 표현 5, 모두 30문제<br>10분쯤 걸려요</p>
+    <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>${['N5', 'N4'].includes(state.mockLevel) ? '문자 10 · 문법 15 · 표현 5' : '문자 10 · 문법 20'}, 모두 30문제<br>10분쯤 걸려요</p>
     <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. 독해·청해는 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
@@ -1592,10 +1592,12 @@ function quizView() {
   const unsureHTML = real => !canUnsure ? '' : `<button class="unsure${real && qz.unsure ? ' on' : ''}" data-act="unsure" ${real ? `aria-pressed="${!!qz.unsure}"` : 'tabindex="-1"'}>${real && qz.unsure ? '내일 쪽지 시험에 넣었어요' : '긴가민가했어요'}</button>`
   const sureNote = '바로 고른 답이라 더 눈여겨봐요 · 이따 한 번 더 나와요'
   const badNote = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
+  const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
+  const wrongText = real => { const why = real && answered ? whys[qz.picked] : longWhy; return why ? `${why}<br>${q.wrong}` : q.wrong }
   const fb = (good, real) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -1710,9 +1712,9 @@ function soundListView() {
 const SOUND_TEXT = {
   n: ['한국어로 ㄴ이나 ㅁ 받침이면 일본어 음독은 ん으로 끝나요.', '두 받침이 일본어에서는 하나로 합쳐졌어요.'],
   l: ['한국어로 ㄹ 받침이면 일본어 음독은 つ나 ち로 끝나요.', '대부분 つ이고, 吉(きち)·質(しち)처럼 ち로 읽는 글자도 있어요.'],
-  k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き가 많아요.'],
+  k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き예요.'],
   ng: ['한국어로 ㅇ 받침이면 일본어 음독은 길게 끌어요.', 'ん이 아니라 う나 い로 끝나요. 강은 かん이 아니라 こう예요.'],
-  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤가 ㅈ·ㅌ·ㄱ으로 시작하면 <span class="nw">つ·ち가</span> っ로 바뀌어요.'],
+  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤 글자가 か·さ·た·は행이면 <span class="nw">つ·ち가</span> っ로 바뀌어요. 우리말로는 ㄱ·ㅎ, ㅅ·ㅈ·ㅊ, ㄷ·ㅌ, ㅍ으로 시작하는 글자예요.', '이때 は행은 ぱ행이 돼요. 発表: はつ + ひょう → はっぴょう'],
 }
 function soundLearnView() {
   const L = soundById(state.soundId), t = SOUND_TEXT[L.id], odd = soundWords()[L.id].odd.filter(x => x.g <= 6).slice(0, 3)

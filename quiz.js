@@ -175,18 +175,9 @@ function makeHighKanjiQuestion(key) {
   const review = `<span class="jp" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></span><span class="dim">${m}</span>`
   const right = `${w}(${r}) = ${m}`
   if (type === 'r') {
-    const tail = kanaTail(w), fair = x => x !== r && x.endsWith(tail) && !readsOf(w).has(x)
-    const reads = (a, d) => shuffle(a.map(e => e[1]).filter(x => fair(x) && Math.abs(x.length - r.length) <= d))
-    let others = [...reads(list, 2), ...reads(Object.values(HIGH_KANJI).flat(), 3)]
-    if (new Set(others).size < 3) others = [...others, ...reads(Object.keys(KANJI).flatMap(x => KANJI[x].examples), 3), ...stemMisses(w, r, fair)]
-    const misses = shuffle(nearMisses(r).filter(fair))
-    const picks = new Set([r])
-    if (misses[0]) picks.add(misses[0])
-    for (const x of others) { if (picks.size >= 4) break; picks.add(x) }
-    for (const x of misses) { if (picks.size >= 4) break; picks.add(x) }
     return { key, review, right, wrong: right, mode: 'kanji',
       head: wordCells(w), prompt: `읽는 법은 <span class="dim">· ${m}</span>${tag}`,
-      choices: shuffle([...picks].map(x => ({ html: x, ok: x === r }))) }
+      choices: readChoices(w, r, [list, Object.values(HIGH_KANJI).flat(), Object.keys(KANJI).flatMap(x => KANJI[x].examples)]) }
   }
   // 읽기를 보여 주고 그렇게 읽는 낱말 고르기 (한국어 뜻 고르기는 쓰지 않는다)
   const others = wordMisses(w, r, hkLists(s, w))
@@ -261,30 +252,163 @@ function readingsText(k) {
   return [k.on.length ? `음독 ${k.on.join('、')}` : '', k.kun.length ? `훈독 ${k.kun.join('、')}` : ''].filter(Boolean).join(' · ')
 }
 
+// ───── 읽기 보기: 정답에서 헷갈릴 곳 두 군데를 골라 2×2로 만든다 ─────
+// (한 군데만 바꾼 오답 셋을 쓰면, 내용을 몰라도 다른 보기들과 가장 닮은 것이 정답이 된다)
+const VOICE_ON = { か:'が', き:'ぎ', く:'ぐ', け:'げ', こ:'ご', さ:'ざ', し:'じ', す:'ず', せ:'ぜ', そ:'ぞ', た:'だ', て:'で', と:'ど', は:'ば', ひ:'び', ふ:'ぶ', へ:'べ', ほ:'ぼ' }
+const VOICE_OFF = Object.fromEntries(Object.entries(VOICE_ON).map(([a, b]) => [b, a]))
+const HALF = { は:'ぱ', ひ:'ぴ', ふ:'ぷ', へ:'ぺ', ほ:'ぽ' }
+// 외래 단위 따위의 특수 음독은 보기로 쓰지 않는다
+const ODD_ON = ['だあす', 'だあ', 'めえと', 'せんと', 'まあ', 'たい゜', 'えとる']
+const SEG_CANDS = {}
+function segCands(c) {
+  if (SEG_CANDS[c]) return SEG_CANDS[c]
+  const k = KANJI[c], out = []
+  const add = (x, t) => { if (x && !out.some(y => y.x === x)) out.push({ x, t }) }
+  for (const o of k.on) add(hira(o), 'on')
+  for (const q of k.kun) { const [head, tail] = q.replace(/^-|-$/g, '').split(/[.．（(]/); add(head, 'kun'); if (tail) add(head + tail.replace(/[)）]/g, ''), 'kun') }
+  return (SEG_CANDS[c] = out)
+}
+// 낱말을 글자마다의 소리로 나눈다: 学校 がっこう → 学 がく(がっ) + 校 こう. 나눌 수 없는 특수 읽기는 null
+function readSegs(w, r) {
+  const ch = [...w], out = []
+  const go = (i, at) => {
+    if (i === ch.length) return at === r.length
+    const c = ch[i] === '々' ? ch[i - 1] : ch[i]
+    if (!/[\p{Script=Han}]/u.test(c)) { if (r[at] !== ch[i]) return false; out.push({ c, act: ch[i], t: 'kana' }); if (go(i + 1, at + 1)) return true; out.pop(); return false }
+    if (!KANJI[c]) return false
+    for (const { x, t } of segCands(c)) {
+      const heads = [x]
+      if (i > 0) { if (VOICE_ON[x[0]]) heads.push(VOICE_ON[x[0]] + x.slice(1)); if (x[0] === 'ち') heads.push('ぢ' + x.slice(1)); if (x[0] === 'つ') heads.push('づ' + x.slice(1)); if (HALF[x[0]]) heads.push(HALF[x[0]] + x.slice(1)) }
+      for (const h of heads) for (const a of /[つちくき]$/.test(h) && h.length > 1 ? [h, h.slice(0, -1) + 'っ'] : [h]) {
+        if (!r.startsWith(a, at)) continue
+        out.push({ c, base: x, act: a, t })
+        if (go(i + 1, at + a.length)) return true
+        out.pop()
+      }
+    }
+    return false
+  }
+  return go(0, 0) ? out : null
+}
+const O_U_ROW = 'おこごそぞとどのほぼぽもよょろうくぐすずつぬふぶぷむゆゅる', EDAN_ROW = 'えけげせぜてでねへべぺめれ'
+// 한 글자의 소리를 바꿀 수 있는 곳들. k: 바꾼 종류, to: 바꾼 소리, why: 왜 그 소리가 아닌지
+function segEdits(segs, i) {
+  const g = segs[i], next = segs[i + 1], out = [], on = onSounds()
+  if (g.t === 'kana') return out
+  const put = (k, to, w, why) => { if (to && to !== g.act) out.push({ i, k, to, w, why }) }
+  const a = g.act
+  if (g.t === 'on') {
+    for (const { x, t } of segCands(g.c)) if (t === 'on' && x !== g.base && x.length <= 3 && !ODD_ON.includes(x) && !x.endsWith('っ') && x[0] !== 'ぢ' && x[0] !== 'づ') put('alt', x, 3, `${g.c}: 여기서는 ${a}`)
+    if (a.endsWith('う') && O_U_ROW.includes(a[a.length - 2]) && a.length > 1 && on.has(a.slice(0, -1))) put('long', a.slice(0, -1), 3, `${g.c}: 길게 ${a}`)
+    if (a.endsWith('い') && EDAN_ROW.includes(a[a.length - 2]) && on.has(a.slice(0, -1))) put('long', a.slice(0, -1), 3, `${g.c}: 길게 ${a}`)
+    if (O_U_ROW.includes(a[a.length - 1]) && a !== 'う' && on.has(a + 'う')) put('long', a + 'う', 2.5, `${g.c}: 짧게 ${a}`)
+    if (EDAN_ROW.includes(a[a.length - 1]) && on.has(a + 'い')) put('long', a + 'い', 1.5, `${g.c}: 짧게 ${a}`)
+    if (a.endsWith('っ')) put('small', a.slice(0, -1) + g.base[g.base.length - 1], 4, `${g.c}: ${g.base} → ${a} (뒷소리 앞에서 っ)`)
+    if (/[つちくき]$/.test(a) && a.length > 1 && next && /^[かきくけこさしすせそたちつてと]/.test(next.act) && !(/[くき]$/.test(a) && !/^[かきくけこ]/.test(next.act))) put('small', a.slice(0, -1) + 'っ', 2, `${g.c}: 여기서는 ${a} 그대로`)
+    // 받침을 잘못 옮긴 소리 (れん ↔ れつ)
+    if (a.length > 1 && !a.endsWith('っ')) for (const e of ['ん', 'う', 'い', 'つ', 'く', 'き']) { const x = a.slice(0, -1) + e; if (x !== a && /[んういつくき]$/.test(a) && on.has(x) && !(a.endsWith('ん') === false && /[うい]/.test(a[a.length - 1]) && /[うい]/.test(e) && a[a.length - 1] === e)) put('end', x, 0.8, `${g.c}: 여기서는 ${a}`) }
+    const v = VOICE_ON[a[0]] || VOICE_OFF[a[0]], core = a.endsWith('っ') ? g.base.slice(1) : a.slice(1)
+    if (v && on.has(v + core)) put('voice', v + a.slice(1), 1.5, VOICE_ON[a[0]] ? `${g.c}: 탁음이 아닌 ${a}` : `${g.c}: 탁음으로 ${a}`)
+  } else if (segs.every(x => x.t !== 'kana') && segs.length > 1) {
+    // 훈독으로 읽는 글자를 음독으로 (手首 しゅくび)
+    for (const { x, t } of segCands(g.c)) if (t === 'on' && x !== a && x.length <= 3 && !ODD_ON.includes(x) && !x.endsWith('っ') && !/[ぢづ]/.test(x[0])) put('alt', x, 1.2, `${g.c}: 여기서는 훈독 ${a}`)
+  }
+  if (g.t === 'kun' && i > 0 && segs[i - 1].t !== 'kana' && !/[ぢづ]/.test(a[0])) {
+    if (VOICE_ON[a[0]] && !kanaTail(segs.map(x => x.c).join('')).endsWith('い') && !/[がぎぐげござじずぜぞだぢづでどばびぶべぼ]/.test(a.slice(1))) put('ren', VOICE_ON[a[0]] + a.slice(1), 2.5, `${g.c}: 탁음이 되지 않고 ${a}`)
+    else if (VOICE_OFF[a[0]] && g.base[0] === VOICE_OFF[a[0]]) put('ren', VOICE_OFF[a[0]] + a.slice(1), 4, `${g.c}: ${g.base} → ${a} (앞말에 붙어 탁음)`)
+  }
+  return out
+}
+// 두 군데를 함께 바꾼 소리. 같은 글자 안이면 첫소리(탁음)와 끝소리(장음·っ)만 함께 바꿀 수 있다
+function joinEdits(segs, a, b) {
+  const act = segs.map(g => g.act)
+  if (a && b && a.i === b.i) {
+    const [v, e] = a.k === 'voice' ? [a, b] : [b, a]
+    if (v.k !== 'voice' || !['long', 'small'].includes(e.k)) return null
+    act[v.i] = v.to[0] + e.to.slice(1)
+    if (e.k === 'long' && !onSounds().has(act[v.i])) return null
+  } else for (const x of [a, b]) if (x) act[x.i] = x.to
+  // っ는 か·さ·た·ぱ행 앞에만, 반탁음은 っ·ん 뒤에만
+  for (let i = 0; i < act.length; i++) {
+    if (/っ$/.test(act[i]) && !/^[かきくけこさしすせそたちつてとぱぴぷぺぽ]/.test(act[i + 1] || '')) return null
+    if (/^[ぱぴぷぺぽ]/.test(act[i]) && !/[っん]$/.test(act[i - 1] || '')) return null
+  }
+  return act.join('')
+}
+function readGrid(w, r) {
+  const segs = readSegs(w, r)
+  if (!segs) return null
+  const ed = segs.flatMap((_, i) => segEdits(segs, i)), bad = readsOf(w), tail = kanaTail(w)
+  const fair = x => x && x !== r && !bad.has(x) && x.endsWith(tail)
+  const one = ed.filter(e => fair(joinEdits(segs, e, null)))
+  const pairs = []
+  // 특수 읽기가 아닌 낱말인데 두 군데를 못 고르면, 한 글자의 소리만 셋으로 바꾼다
+  const single = () => {
+    for (let k = segs.length - 1; k >= 0; k--) {
+      const c = shuffle(one.filter(e => e.i === k)).map(e => [joinEdits(segs, e, null), e.why]).filter((x, n, l) => l.findIndex(y => y[0] === x[0]) === n)
+      if (c.length >= 3) return c.slice(0, 3)
+    }
+    return null
+  }
+  for (let i = 0; i < one.length; i++) for (let j = i + 1; j < one.length; j++) {
+    const A = joinEdits(segs, one[i], null), B = joinEdits(segs, null, one[j]), C = joinEdits(segs, one[i], one[j])
+    if (fair(C) && new Set([r, A, B, C]).size === 4) pairs.push({ w: one[i].w * one[j].w * (one[i].k === one[j].k ? 0.8 : 1), c: [[A, one[i].why], [B, one[j].why], [C, one[i].why + ' / ' + one[j].why]] })
+  }
+  if (!pairs.length) return single()
+  let t = Math.random() * pairs.reduce((n, p) => n + p.w * p.w, 0)
+  return (pairs.find(p => (t -= p.w * p.w) <= 0) || pairs[0]).c
+}
+// 특수 읽기(今日 きょう): 닮은 특수 읽기 하나 + 음독을 이어 붙인 것 둘
+function readSpecial(w, r) {
+  const ch = [...w]
+  if (ch.length !== 2 || ch.some(c => !KANJI[c] || !KANJI[c].on.length) || readSegs(w, r)) return null
+  const bad = readsOf(w), ons = c => KANJI[c].on.map(hira).filter(x => x.length <= 3 && !ODD_ON.includes(x) && !x.endsWith('っ')), both = []
+  for (const x of ons(ch[0])) for (const y of ons(ch[1])) if (!bad.has(x + y) && x + y !== r) both.push(x + y)
+  const list = (typeof HIGH_KANJI === 'undefined' ? [] : HIGH_KANJI.jukuji || []).filter(e => e[1] !== r && !bad.has(e[1]) && !kanaTail(e[0]) && Math.abs(e[1].length - r.length) <= 1).map(e => e[1])
+  if (both.length < 2 || !list.length) return null
+  const like = shuffle(shuffle([...new Set(list)]).sort((a, b) => soundLike(b, r) - soundLike(a, r)).slice(0, 4))[0]
+  const b = shuffle(both)[0], b2 = shuffle(both.filter(x => x !== b)).sort((x, y) => soundLike(y, b) - soundLike(x, b))[0]
+  return [like, b, b2]
+}
+// 2×2로 만들 수 없는 낱말(훈독·특수 읽기): 실제로 있는 읽기만 쓴다. 보기끼리도 서로 닮게 이어 고른다
+function readNear(w, r, lists) {
+  const bad = readsOf(w), tail = kanaTail(w), shape = wordShape(w), picks = []
+  const fair = x => x !== r && !bad.has(x) && !picks.includes(x)
+  const tiers = list => [
+    list.filter(e => wordShape(e[0]) === shape && e[1].length === r.length),
+    list.filter(e => kanaTail(e[0]) === tail && Math.abs(e[1].length - r.length) <= 1),
+    list.filter(e => tail && e[1].endsWith(tail.slice(-1)) && kanaTail(e[0]) && Math.abs(e[1].length - r.length) <= 1),
+    list.filter(e => tail && e[1].endsWith(tail.slice(-1)) && Math.abs(e[1].length - r.length) <= 1),
+    list.filter(e => tail && e[1].endsWith(tail.slice(-1)) && Math.abs(e[1].length - r.length) <= 3),
+  ]
+  for (const t of [0, 1, 2, 3, 4]) for (const list of lists) {
+    const pool = [...new Set(tiers(list)[t].map(e => e[1]))]
+    while (picks.length < 3) {
+      // 첫째는 정답과, 다음부터는 바로 앞에 고른 보기와 닮은 것
+      const from = picks.length ? picks[picks.length - 1] : r, ok = pool.filter(x => fair(x) && x.endsWith(tail ? tail.slice(-1) : ''))
+      if (!ok.length) break
+      picks.push(shuffle(shuffle(ok).sort((a, b) => soundLike(b, from) - soundLike(a, from)).slice(0, 5))[0])
+    }
+    if (picks.length >= 3) return picks
+  }
+  return picks
+}
+function readChoices(w, r, lists) {
+  const grid = readGrid(w, r)
+  const bad = grid || (readSpecial(w, r) || readNear(w, r, lists)).map(x => [x, ''])
+  return shuffle([{ html: r, ok: true }, ...bad.map(([html, why]) => ({ html, ok: false, why }))])
+}
+
 function makeReadQuestion(key, pool) {
   const [, c, i] = key.split(':')
   const k = KANJI[c]
   const [w, r, m] = k.examples[Number(i)]
-  const len = r.length
-  // 보기는 모두 낱말의 끝 가나(斬る의 る)와 같은 소리로 끝나야 한다. 같은 낱말의 다른 바른 읽기는 오답으로 쓰지 않는다
-  const tail = kanaTail(w), fair = x => x !== r && x.endsWith(tail) && !readsOf(w).has(x)
-  const readPool = (p, d) => shuffle(p.flatMap(x => KANJI[x].examples).filter(e => e[1].endsWith(tail) && (tail ? kanaTail(e[0]) : !kanaTail(e[0])) && Math.abs(e[1].length - len) <= d).map(e => e[1]).filter(fair))
-  const lower = Object.keys(KANJI).filter(x => KANJI[x].grade <= k.grade)
-  let others = readPool(pool, 1)
-  if (others.length < 12) others = [...others, ...readPool(lower, 1)]
-  if (new Set(others).size < 3) others = [...others, ...readPool(Object.keys(KANJI), 2)]
-  const misses = shuffle(nearMisses(r).filter(fair))
-  const picks = new Set([r])
-  // 모양이 전혀 다른 읽기(今日에 りか)는 바로 지워지므로, 헷갈리는 꼴 둘과 소리가 가까운 읽기로 채운다
-  for (const x of misses.slice(0, 2)) picks.add(x)
-  const near = [...new Set(others)].map(x => [x, soundLike(x, r)]).sort((a, b) => b[1] - a[1])
-  for (const [x] of shuffle(near.filter(x => x[1] >= 2).slice(0, 6))) { if (picks.size >= 4) break; picks.add(x) }
-  for (const x of [...misses, ...near.filter(y => y[1] >= 2).map(y => y[0]), ...stemMisses(w, r, fair), ...near.map(y => y[0])]) { if (picks.size >= 4) break; picks.add(x) }
+  const of = p => p.flatMap(x => KANJI[x].examples)
   return {
     key,
     head: wordCells(w),
     prompt: `읽는 법은 <span class="dim">· ${m}</span>`,
-    choices: shuffle([...picks].map(x => ({ html: x, ok: x === r }))),
+    choices: readChoices(w, r, [of(pool), of(Object.keys(KANJI).filter(x => KANJI[x].grade <= k.grade)), of(Object.keys(KANJI))]),
     right: `${c} ${k.meaning}`,
     wrong: `${w} = ${r} · ${c}: ${readingsText(k)}`,
     review: `<span class="jp" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></span><span class="dim">${m}</span>`,
@@ -297,11 +421,14 @@ function wordShape(w) { return w.replace(/[\p{Script=Han}々]/gu, '漢') }
 function kanaTail(w) { return (w.match(/[ぁ-ゖ]+$/) || [''])[0] }
 function hira(s) { return s.replace(/[ァ-ヶ]/g, x => String.fromCharCode(x.charCodeAt(0) - 96)) }
 // 앱에 실린 낱말의 모든 읽기. 같은 낱말의 다른 바른 읽기가 오답으로 나오지 않게 한다
+// 앱에 실린 읽기 말고도 맞는 읽기. 오답으로 내지 않는다
+const ALT_READS = '竹林 ちくりん|山道 さんどう やまみち|足音 そくおん|大声 たいせい|春雨 しゅんう はるさめ|海辺 かいへん|親子 しんし|青空 せいくう|夕日 せきじつ|朝日 ちょうじつ|右手 うしゅ|左手 さしゅ|目玉 もくぎょく|川岸 せんがん|谷川 こくせん|夜空 やくう|雪山 せつざん|石橋 せっきょう|星空 せいくう|砂浜 さひん|父親 ふしん|母親 ぼしん|指先 しせん|手首 しゅしゅ|裏口 りこう|出口 しゅっこう|北国 ほっこく きたぐに|南国 なんごく|古里 ふるさと|花火 かか|手紙 しゅし|夏山 かざん|冬山 とうざん|荒波 こうは|横顔 おうがん|黒船 こくせん|毛皮 もうひ|木陰 こかげ|足首 そくしゅ|月日 つきひ がっぴ|身体 からだ しんたい|憧憬の念 どうけいのねん|無頓着 むとんじゃく|分泌 ぶんぴ|執着 しゅうじゃく|唯一 ゆいつ|堪能 かんのう|寄贈 きそう|荘厳 しょうごん|音声 おんじょう|顧客 こかく|図書館 ずしょかん|貪欲 とんよく|登山 とうざん|妄言 ぼうげん|妄想 もうぞう ぼうそう|大衆 だいしゅ|示唆 じさ|頭蓋骨 とうがいこつ|頭痛 とうつう|逐一 ちくいつ|嫡子 てきし|嫡出 てきしゅつ|静寂 じょうじゃく|疫病 やくびょう|自然 しねん|田畑 たばた でんぱた|川沿い かわそい|人形 ひとがた|拍手 かしわで|無事 ぶじ|冥土 めいど|唯一無二 ゆいつむに ゆいいつむじ|貫通 かんつう|音色 おんしょく|文章 もんじょう|不便 ふべん|水仙 すいせん|三階 さんかい さんがい|何階 なんがい なんかい|女人 にょにん|木琴 もっきん|小川 おがわ|一軒 いっけん|西欧 さいおう|内臓 ないぞう|神妙 しんみょう|端数 はしたかず|生命 しょうみょう|発心 ほっしん|依存 いそん|免れる まぬがれる|既存 きぞん|現存 げんぞん げんそん|共存 きょうそん きょうぞん|残存 ざんそん ざんぞん|併存 へいそん へいぞん|生存 せいぞん せいそん|所存 しょぞん|女王 じょうおう|本当 ほんと|面倒 めんど|早急 そうきゅう さっきゅう|重複 ちょうふく じゅうふく|貼付 ちょうふ てんぷ|出生 しゅっしょう しゅっせい|固執 こしつ こしゅう|発足 ほっそく はっそく|世論 よろん せろん|白夜 びゃくや はくや|情緒 じょうちょ じょうしょ|施策 しさく せさく|施工 しこう せこう|研究所 けんきゅうしょ けんきゅうじょ|事務所 じむしょ じむじょ|保健所 ほけんじょ ほけんしょ|刑務所 けいむしょ けいむじょ|日本 にほん にっぽん|明日 あした あす みょうにち|昨日 きのう さくじつ|今日 きょう こんにち|一日 いちにち ついたち いちじつ|今年 ことし こんねん|私 わたし わたくし|家 いえ うち|行く いく ゆく|言う いう ゆう|良い よい いい|寂しい さびしい さみしい|宝物 たからもの ほうもつ|市場 いちば しじょう|工場 こうじょう こうば|色紙 いろがみ しきし|上手 じょうず うわて かみて|下手 へた したて しもて|人気 にんき ひとけ じんき|風車 ふうしゃ かざぐるま|生物 せいぶつ なまもの いきもの|草原 そうげん くさはら|牧場 ぼくじょう まきば|国境 こっきょう くにざかい|年月 ねんげつ としつき|父母 ふぼ ちちはは|梅雨 つゆ ばいう|紅葉 こうよう もみじ|博士 はかせ はくし|最中 さいちゅう さなか もなか|側 がわ かわ そば|頬 ほお ほほ|他 た ほか|何 なに なん|毎月 まいつき まいげつ|毎年 まいとし まいねん|七日 なのか なぬか|建立 こんりゅう けんりつ|大勢 おおぜい たいせい たいぜい|大事 だいじ おおごと|一時 いちじ いっとき ひととき|一目 ひとめ いちもく|一行 いちぎょう いっこう|寒気 かんき さむけ|分別 ふんべつ ぶんべつ|末期 まっき まつご|変化 へんか へんげ|利益 りえき りやく|礼拝 れいはい らいはい|工夫 くふう こうふ|見物 けんぶつ みもの|心中 しんちゅう しんじゅう|後世 こうせい ごせ|遺言 ゆいごん いごん いげん|女性 じょせい にょしょう|人間 にんげん じんかん|平等 びょうどう|十分 じゅうぶん じゅっぷん じっぷん|中立 ちゅうりつ|大会 たいかい|大豆 だいず|作業 さぎょう さくぎょう|作用 さよう|競売 きょうばい けいばい|兄弟 きょうだい けいてい|強力 きょうりょく ごうりき|自然 しぜん じねん|西方 せいほう さいほう|東西 とうざい|気配 けはい|音色 ねいろ おんしょく|初日 しょにち はつひ|足跡 あしあと そくせき|水車 すいしゃ みずぐるま|細目 さいもく ほそめ|故郷 こきょう ふるさと|一昨日 おととい いっさくじつ|明後日 あさって みょうごにち|昨夜 さくや ゆうべ|今夜 こんや|十 じゅう とお|南風 なんぷう みなみかぜ|北風 きたかぜ ほくふう|戸外 こがい|川原 かわら|代替 だいたい だいがえ|続柄 つづきがら ぞくがら|奥義 おうぎ おくぎ|口腔 こうくう こうこう|難しい むずかしい むつかしい|捕らえる とらえる|礼賛 らいさん れいさん|憧憬 しょうけい どうけい|漏洩 ろうえい ろうせつ|消耗 しょうもう しょうこう|攪拌 かくはん|貪欲 どんよく たんよく|稟議 りんぎ ひんぎ|端数 はすう|荷重 かじゅう におも|身代 しんだい みのしろ|大家 おおや たいか たいけ|人力 じんりき じんりょく|人事 じんじ ひとごと|日数 にっすう ひかず|人数 にんずう にんず|名字 みょうじ|分 ぶん ふん|金星 きんせい きんぼし|金色 きんいろ こんじき きんしょく|銀行 ぎんこう|地方 ちほう じかた|生地 きじ せいち|正直 しょうじき|直筆 じきひつ ちょくひつ|大地 だいち|大人 おとな たいじん だいにん|小人 こびと しょうにん しょうじん|入会 にゅうかい|黄金 おうごん こがね|白衣 はくい びゃくえ|作法 さほう さくほう|法律 ほうりつ|定石 じょうせき|不足 ふそく|文書 ぶんしょ もんじょ|文字 もじ もんじ|留守 るす|自重 じちょう じじゅう|重体 じゅうたい|世間 せけん|出納 すいとう|納得 なっとく|反物 たんもの|本望 ほんもう ほんぼう|悪寒 おかん|出端 でばな|相殺 そうさい そうさつ|御用達 ごようたし ごようたつ|重宝 ちょうほう じゅうほう|吹聴 ふいちょう|遊説 ゆうぜい|掲示 けいじ|口伝 くでん|今生 こんじょう|経緯 けいい いきさつ|柔和 にゅうわ|法度 はっと'
 let READS = null
 function readsOf(w) {
   if (!READS) {
     READS = new Map()
     const add = (x, r) => { if (!READS.has(x)) READS.set(x, new Set()); READS.get(x).add(r) }
+    for (const row of ALT_READS.split('|')) { const [x, ...rs] = row.split(' '); rs.forEach(v => add(x, v)) }
     for (const c in KANJI) {
       for (const e of KANJI[c].examples) add(e[0], e[1])
       for (const r of KANJI[c].on) add(c, hira(r))
@@ -315,11 +442,6 @@ function readsOf(w) {
   return READS.get(w) || new Set()
 }
 // 소리가 얼마나 비슷한지: 첫소리·끝소리·겹치는 글자·길이
-// 끝 가나가 드문 낱말(貝がら)의 모자란 오답: 다른 한자의 소리에 같은 끝 가나를 붙인다
-function stemMisses(w, r, fair) {
-  const tail = kanaTail(w), n = r.length - tail.length
-  return shuffle(Object.keys(KANJI).flatMap(c => KANJI[c].examples).filter(e => !kanaTail(e[0]) && Math.abs(e[1].length - n) <= 1 && e[1] !== r.slice(0, n)).map(e => e[1] + tail).filter(fair)).slice(0, 8)
-}
 function soundLike(a, b) {
   let n = (a[0] === b[0] ? 2 : 0) + (a[a.length - 1] === b[b.length - 1] ? 2 : 0) - Math.abs(a.length - b.length) * 2
   for (const ch of new Set(a)) if (b.includes(ch)) n++
@@ -497,7 +619,7 @@ function makeGrammarQuestion(qkey) {
       key: qkey,
       head: `<div class="gq ko">${g.order.ko}</div>`,
       prompt: `순서대로 놓아 문장을 만들어요${lvTag}`,
-      order: { parts: parts.map(furi), mix, alt, plain: parts },
+      order: { parts: parts.map(p => furi(p.replace(/[。、？！?!]+$/, ''))), mix, alt, plain: parts },
       choices: [{ html: '', ok: true }, { html: '', ok: false }],
       right: `${furi(g.pattern)} = ${g.meaning}`,
       wrong: `${gText(g.order.jp.replace(/ \/ /g, ''))}`,
@@ -550,11 +672,24 @@ function kanjiPool(grade) {
 }
 
 // 학년을 골랐으면 그 학년까지 배운 한자로만 된 예문을 읽기 문제로 쓴다
+const READABLE = {}
+let ALL_EX = null
+function readable(w, r) {
+  if (!kanaTail(w)) return true
+  if (!(w in READABLE)) {
+    ALL_EX = ALL_EX || Object.values(KANJI).flatMap(k => k.examples)
+    const tail = kanaTail(w)
+    READABLE[w] = !!readGrid(w, r) || new Set(ALL_EX.filter(e => kanaTail(e[0]) === tail && Math.abs(e[1].length - r.length) <= 1 && e[1] !== r).map(e => e[1])).size >= 3
+  }
+  return READABLE[w]
+}
 function readIndexes(c, grade) {
   const ex = KANJI[c].examples
   if (!grade) grade = KANJI[c].grade   // 학년을 안 골랐으면 그 한자의 학년까지 배운 한자로만
   const fits = ex.map((e, i) => [...e[0]].every(ch => !KANJI[ch] || KANJI[ch].grade <= grade) ? i : -1).filter(i => i >= 0)
-  return fits.length ? fits : [0]
+  // 오답을 제대로 만들 수 없는 낱말(子ども·貝がら)은 묻지 않는다
+  const good = (fits.length ? fits : [0]).filter(i => readable(ex[i][0], ex[i][1]))
+  return good.length ? good : fits.length ? fits.slice(0, 1) : [0]
 }
 
 function buildKanjiQuiz(grade, wrongKeys) {
@@ -601,7 +736,7 @@ function makeTalkQuestion(key) {
   while (gOrderOk(parts, alt, mix)) mix = shuffle(mix)
   return { key, mode: 'talk', review, right, wrong,
     head: `<div class="gq ko">${l.ko}</div>`, prompt: `순서대로 놓아 문장을 완성해요 <span class="dim">· ${l.when}</span>${tag}`,
-    order: { parts: parts.map(furi), mix, alt, plain: parts }, choices: [{ html: '', ok: true }, { html: '', ok: false }] }
+    order: { parts: parts.map(p => furi(p.replace(/[。、？！?!]+$/, ''))), mix, alt, plain: parts }, choices: [{ html: '', ok: true }, { html: '', ok: false }] }
 }
 function buildTalkQuiz(sceneId, wrongKeys) {
   return pickKeys(wrongKeys, talkKeys(sceneId)).map(makeTalkQuestion)
@@ -669,7 +804,7 @@ function makeNumQuestion(key) {
   const add = x => { if (picks.length < 4 && x && !okR.has(x) && !picks.includes(x)) picks.push(x) }
   shuffle(n.bad).forEach(add)
   shuffle(same.map(x => x.r).filter(x => Math.abs(x.length - n.r.length) <= 2)).forEach(add)
-  shuffle(nearMisses(n.r)).forEach(add)
+  shuffle(nearMisses(n.r).filter(x => !/[ぢづ]/.test(x))).forEach(add)
   return { key, review, right, wrong, mode: 'kanji',
     head: wordCells(n.w), prompt: `읽는 법은 <span class="dim">· ${n.m}</span>${tag}`,
     choices: shuffle(picks.map(x => ({ html: x, ok: x === n.r }))) }
@@ -719,11 +854,12 @@ function buildMock(level) {
   const kk = grades.flatMap(g => g >= 10 ? highKanjiKeys([HK_GRADE[g]]).filter(k => k.endsWith(':r'))
     : kanjiPool(g).flatMap(c => readIndexes(c, g).map(i => `r:${c}:${i}`)))
   const gk = GRAMMAR.filter(g => g.level === level).flatMap(grammarKeys).filter(k => /^g[fjo]:/.test(k))
+  const talkN = ['N5', 'N4'].includes(level) ? 5 : 0   // 회화 문장은 기초 수준이라 N5·N4에만
   const tk = talkKeys('all').filter(k => /^t[wm]:/.test(k))
   const qs = [
     ...shuffle(kk).slice(0, 40).map(questionFromKey).filter(Boolean).slice(0, 10).map(q => tag(q, '문자')),
-    ...shuffle(gk).slice(0, 40).map(questionFromKey).filter(Boolean).slice(0, 15).map(q => tag(q, '문법')),
-    ...shuffle(tk).slice(0, 40).map(questionFromKey).filter(Boolean).slice(0, 5).map(q => tag(q, '표현')),
+    ...shuffle(gk).slice(0, 60).map(questionFromKey).filter(Boolean).slice(0, 20 - talkN).map(q => tag(q, '문법')),
+    ...shuffle(tk).slice(0, 40).map(questionFromKey).filter(Boolean).slice(0, talkN).map(q => tag(q, '표현')),
   ]
   return qs
 }
@@ -770,7 +906,7 @@ function soundWords() {
       ;(L.end.test(p[t]) ? out[L.id].rule : out[L.id].odd).push({ ...it, t, p, h })
     }
     const f = koFinal(h[0]), n = koInitial(h[1])
-    if ((f === 'ㄱ' && n === 'ㄱ') || (f === 'ㄹ' && 'ㅈㅌㄱ'.includes(n))) {
+    if ((f === 'ㄱ' && n === 'ㄱ') || (f === 'ㄹ' && 'ㄱㅎㅅㅈㅊㄷㅌㅍ'.includes(n))) {
       const on = KANJI[a[0]].on.map(hira).find(x => x.length > 1 && r.startsWith(x.slice(0, -1) + 'っ'))
       if (on) { const rest = r.slice(on.length); out.tt.rule.push({ ...it, t: 0, p: [on, rest], h }) }
       else if (p) out.tt.odd.push({ ...it, t: 0, p, h })
@@ -790,7 +926,7 @@ function soundChoices(L, it) {
   const bad = []
   const add = x => { if (x !== it.r && !real.has(x) && !bad.includes(x)) bad.push(x) }
   if (L.id === 'tt') {
-    const [on, rest] = it.p, s = on.slice(0, -1)
+    const [on, pRest] = it.p, s = on.slice(0, -1), H = Object.fromEntries(Object.entries(HALF).map(([x, y]) => [y, x])), rest = (H[pRest[0]] || pRest[0]) + pRest.slice(1)
     add(on + rest)
     if (onSounds().has(s)) add(s + rest)
     for (const e of ['ん', 'う', 'つ', 'く', 'ち', 'い']) if (onSounds().has(s + e) && s + e !== on) add(s + e + rest)
