@@ -1163,3 +1163,42 @@ td .end { display: inline-block; white-space: nowrap; }
 .qcard.tight .fbslot .feedback span { line-height: 1.4; }
 main[data-view="conj"] .panel table:not(.alltable) th, main[data-view="conj"] .panel table:not(.alltable) td { padding: 8px 4px 8px 10px; }
 main[data-view="conj"] .panel table:not(.alltable) td .jp { font-size: 17px; }
+/* ───── v71 학교 공책 모양: 두꺼운 밑변·색 띠를 없애고 종이와 빨간 펜으로 ───── */
+.panel, .ghero, .questhead, .school, .hero, .banner, .catcard, .tscene, .opiece, .mockbtn, .choice, .btn, .gsimbtn { border-width: 1.5px; border-bottom-width: 1.5px; box-shadow: none; }
+.panel, .ghero, .questhead, .hero, .banner, .school, .tscene { border-radius: 14px; }
+.btn, .choice, .opiece, .mockbtn, .catcard { border-radius: 10px; }
+.btn:active:not(:disabled), .choice:active:not(:disabled), .opiece:active, .mockbtn:active, .catcard:active { transform: none; border-bottom-width: 1.5px; filter: brightness(0.95); }
+.btn.pri, .btn.pri:active:not(:disabled) { border-color: var(--pri); }
+.btn.icon-only { border-color: var(--line); }
+.smark, .tmark, .tscene.stamped .tmark, .school.locked .smark, .brand .mark, .chest, .tabs button.on { box-shadow: none; }
+.bar { height: 8px; }
+.bar i { min-width: 8px; box-shadow: none; }
+.qbar { height: 4px; border-radius: 2px; }
+.qbar i { box-shadow: none; background: var(--pri); border-radius: 2px; }
+.combo { color: var(--ink-2); font-size: 14px; }
+.bubble { border: 0; padding: 4px 0; background: none; }
+.bubble::before { display: none; }
+/* 채점: 정답은 빨간 동그라미, 오답은 빨간 빗금 */
+.choice.ok { background: var(--card); border-color: var(--ink-3); color: var(--ink); animation: none; }
+.choice.miss, .choice.miss[lang] { background: linear-gradient(to top right, transparent calc(50% - 1.2px), var(--red-ink) calc(50% - 1.2px), var(--red-ink) calc(50% + 1.2px), transparent calc(50% + 1.2px)) no-repeat right 5px top 5px / 15px 15px, var(--raised); border-color: var(--line); color: var(--ink-2); text-decoration: none; animation: none; }
+/* 해설: 줄 친 공책에 붙인 선생님 메모 */
+.feedback, .feedback.good, .feedback.bad { background: var(--card); border: 1.5px solid var(--line); border-left: 4px double var(--red-ink); border-radius: 6px; box-shadow: none; animation: none; }
+.fbslot .feedback { border-left-width: 4px; }
+.feedback.good b, .feedback.bad b, .feedback.sure .ftext b { color: var(--red-ink); font-size: 18px; }
+.feedback .fmascot { display: none; }
+.feedback.good .btn.pri, .feedback.bad .btn.pri { --pri: #c9365f; --pri-d: #a42a4c; }
+.oline.ok, .oline.miss { background: none; }
+.oline.ok { border-bottom-color: var(--ink-3); }
+/* 상단 소리 버튼 */
+.soundbtn, .topright .soundbtn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); opacity: 1; cursor: pointer; }
+.soundbtn .icon { width: 22px; height: 22px; stroke-width: 1.8; }
+.soundbtn.off { color: var(--ink-3); opacity: 1; }
+.topright { gap: 0; }
+.topright .mebtn { margin-left: 4px; }
+.sndbtns { display: flex; flex: none; }
+.stagebar .stagename { min-width: 0; }
+.stagebar .stagename small { word-break: keep-all; }
+.quizbar .gradesel { flex: 1 1 0; }
+@media (max-width: 374px) { .brand { font-size: 18px; gap: 6px; } .top { padding-left: 14px; padding-right: 14px; } }
+.quizbar .tabs { flex: 1 1 calc(100% - 50px); }
+body:not(.quizzing) .sndbtns { display: none; }

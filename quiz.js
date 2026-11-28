@@ -117,7 +117,7 @@ const SCHOOLS = [
       { id: 'm3', name: '3학년', parts: [{ t: 'kanji', grades: [9], n: 4 }, { t: 'verb', level: 'mid', n: 3 }, { t: 'grammar', levels: ['N3'], n: 3 }] },
       { id: 'mf', name: '졸업 시험', boss: true, parts: [{ t: 'kanji', grades: [7, 8, 9], n: 8 }, { t: 'verb', level: 'mid', n: 6 }, { t: 'grammar', levels: ['N4', 'N3'], n: 6 }] },
     ] },
-  { id: 'high', name: '고등학교', mark: '高', color: 'leaf', reward: '졸업장 · JLPT 마스터',
+  { id: 'high', name: '고등학교', mark: '高', color: 'leaf', reward: '졸업장 · JLPT 다 익히기',
     stages: [
       // 고등학교 한자: 새 한자 대신 특수 읽기(숙자훈) → 사자숙어 → 틀리기 쉬운 읽기
       { id: 'h1', name: '1학년', parts: [{ t: 'hkanji', sets: ['jukuji'], n: 4 }, { t: 'verb', level: 'high', n: 3 }, { t: 'grammar', levels: ['N3'], n: 3 }] },

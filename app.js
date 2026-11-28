@@ -22,6 +22,8 @@ function saveProgress() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)) } catch { /* 저장이 막힌 브라우저 */ }
 }
 const progress = loadProgress()
+// 효과음 켬/끔(sound)과 한국 소리 수업 기록(rules)이 한 칸을 쓰던 것을 나눈다
+if (progress.sound && typeof progress.sound === 'object') { progress.rules = { ...progress.sound, ...progress.rules }; progress.sound = true }
 if (!progress.termsMig) {
   for (const id of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'm1', 'm2', 'm3', 'h1', 'h2', 'h3']) if (progress.stages[id] && !progress.stages[id + 's']) progress.stages[id + 's'] = progress.stages[id]
   progress.termsMig = true
@@ -36,18 +38,11 @@ function todayStats() {
 function bumpToday(key) { todayStats()[key]++; saveProgress() }
 
 // 경험치(XP): 카드 1, 정답 10, 퀴즈 끝내기 20
-function addXP(n, x, y) {
+function addXP(n) {
   todayStats().xp += n
   progress.xp = (progress.xp || 0) + n
   saveProgress()
   updateTop()
-  if (x !== undefined) {
-    const el = document.createElement('div')
-    el.className = 'xpfloat'; el.textContent = `+${n} XP`
-    el.style.left = x + 'px'; el.style.top = y + 'px'
-    document.body.appendChild(el)
-    setTimeout(() => el.remove(), 1100)
-  }
 }
 
 // ───── 소리 (효과음 · 배경음악) ─────
@@ -442,7 +437,7 @@ function quizBusy() {
 }
 const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound']
 function go(view, fromHistory) {
-  if (view !== state.view && quizBusy() && !confirm('퀴즈를 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
+  if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history.pushState({ v: view }, '')
   state.view = view
   state.kanji = null
@@ -463,7 +458,7 @@ window.addEventListener('popstate', e => {
   const s = e.state || { v: 'home' }
   if (state.view === 'talk' && state.talkScene && s.v === 'talk' && !s.scene) { state.talkScene = null; render(); return }
   if (s.v === 'quiz' && state.view === 'quiz' && SPECIAL.includes(state.quizMode)) {
-    if (quizBusy() && !confirm('퀴즈를 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz' }, ''); return }
+    if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz' }, ''); return }
     state.quizMode = 'verb'; state.quizTab = 'quest'; render(); return
   }
   go(s.v, true)
@@ -545,17 +540,13 @@ function render() {
 function updateTop() {
   const xp = document.getElementById('xp')
   if (xp) xp.innerHTML = `오늘 <b class="num">${todayStats().solved}</b>문제`
-  const s = document.getElementById('soundbtn')
-  if (s) {
-    s.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[progress.sound ? 'sound' : 'mute']}"/></svg>`
-    s.setAttribute('aria-label', '소리 설정 (효과음)')
-    s.classList.toggle('off', !progress.sound)
-  }
-  const m = document.getElementById('musicbtn')
-  if (m) {
-    m.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[progress.music ? 'music' : 'musicOff']}"/></svg>`
-    m.setAttribute('aria-label', '소리 설정 (배경음악)')
-    m.classList.toggle('off', !progress.music)
+  for (const [act, on, name] of [['music', progress.music, '배경음악'], ['sound', progress.sound, '효과음']]) {
+    document.querySelectorAll(`.soundbtn[data-act="${act}"]`).forEach(b => {
+      b.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[act === 'music' ? (on ? 'music' : 'musicOff') : (on ? 'sound' : 'mute')]}"/></svg>`
+      b.setAttribute('aria-label', `${name} ${on ? '끄기' : '켜기'}`)
+      b.setAttribute('aria-pressed', String(!!on))
+      b.classList.toggle('off', !on)
+    })
   }
 }
 
@@ -571,19 +562,19 @@ function homeView() {
   const t = todayStats(), s = monthDays().length
   const nextSt = STAGES[currentStageIndex()]
   const allClear = STAGES.every(x => stageCleared(x.id))
-  const lead = allClear ? `졸업 뒤 목표 · 마스터 별 ★ ${masterCount('g:')} / ${GRAMMAR.length}`
-    : `퀘스트 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
+  const lead = allClear ? `졸업 뒤 목표 · 다 익힌 문법 ★ ${masterCount('g:')} / ${GRAMMAR.length}`
+    : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
 
   // 다음 목표: 지금 스테이지를 통과하면 무엇이 열리는지
   const after = STAGES[currentStageIndex() + 1]
   const prizeCat = CATS.find(c => c.at === nextSt.id)
-  const prizes = after && !allClear ? [{ kind: 'stage', label: `퀘스트 ${schoolOf(after.school).name} ${after.name}` }, ...(prizeCat ? [{ kind: 'cat', label: `새 친구 고양이` }] : []), ...unlocksAt(after.id)] : []
+  const prizes = after && !allClear ? [{ kind: 'stage', label: `${schoolOf(after.school).name} ${after.name}` }, ...(prizeCat ? [{ kind: 'cat', label: `새 친구 고양이` }] : []), ...unlocksAt(after.id)] : []
   const nextGoal = allClear ? '' : `
   <div class="panel nextgoal">
-    <div class="eyebrow">다음 목표 <span class="num">· 퀘스트 ${clearedCount()} / ${STAGES.length}칸</span></div>
+    <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
     <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
       <div><b>${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기</b><small>${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과</small></div>
-      <button class="btn pri" data-act="questContinue">도전</button></div>
+      <button class="btn pri" data-act="questContinue">시험 보기</button></div>
     ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
   </div>`
 
@@ -593,8 +584,9 @@ function homeView() {
     <div class="bar"><i style="width:${Math.min(n, max) / max * 100}%"></i></div></div>`
   const away = daysAway(), dueN = dueKeys().length
   const hello = away >= 3 ? '다시 와 줘서 반가워요' : t.solved > 0 ? `오늘 ${t.solved}문제 풀었어요` : s >= 2 ? `이번 달 ${s}일 출석했어요` : '같이 공부해요'
-  const main = allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">퀘스트 계속</button>'
-  const second = !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">실력 진단</button>'
+  const fresh = !progress.placed && clearedCount() === 0
+  const main = fresh ? '<button class="btn pri" data-act="startPlace">실력 진단으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">수업 계속</button>'
+  const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">실력 진단</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
   return `
@@ -606,7 +598,7 @@ function homeView() {
       <span class="lvchip">${rankName()}</span>
       <h1>오늘의 공부</h1>
       <p>${lead}</p>
-      ${!progress.placed && clearedCount() < 3 ? '<p class="placehint">이미 일본어를 조금 안다면, 실력 진단으로 시작 학년을 건너뛰세요</p>' : ''}
+      ${!progress.placed && clearedCount() < 3 ? '<p class="placehint">12문제로 나에게 맞는 시작 학년을 찾아요</p>' : ''}
       <div class="hero-actions">${main}${second}</div>
     </div>
   </section>
@@ -621,8 +613,8 @@ function homeView() {
   <div class="homegrid">${dueN ? '' : reviewCardHTML()}${mockCardHTML()}</div>
   <div class="panel">
     <button class="hd hdlink" data-go="me">나의 기록<span>전체 보기 ›</span></button>
-    ${bar('마스터한 문법 ★', masterCount('g:'), GRAMMAR.length)}
-    ${bar('마스터한 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
+    ${bar('다 익힌 문법 ★', masterCount('g:'), GRAMMAR.length)}
+    ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
     ${bar('회화 장면 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
     ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
   </div>
@@ -653,8 +645,8 @@ function meView() {
   ${soundScoreHTML()}
   <div class="panel">
     <div class="hd">전체 기록</div>
-    ${bar('마스터한 문법 ★', masterCount('g:'), GRAMMAR.length)}
-    ${bar('마스터한 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
+    ${bar('다 익힌 문법 ★', masterCount('g:'), GRAMMAR.length)}
+    ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
     ${bar('본 한자', allK, Object.keys(KANJI).length)}
     ${bar('본 JLPT 문법', progress.seenGrammar.filter(id => GRAMMAR.some(g => g.id === id)).length, GRAMMAR.length)}
     ${bar('동사 카드', seenCount('verb'), WORDS.length)}
@@ -665,13 +657,13 @@ function meView() {
     ${bar('맞힌 한자 문제', progress.learnedKanji.length, kanjiQ)}
     ${bar('맞힌 문법 문제', progress.learnedGrammar.length, GRAMMAR.reduce((n, g) => n + grammarKeys(g).length, 0))}
     ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
-    ${bar('배지', progress.badges.length, BADGES.length)}
+    ${bar('상장', progress.badges.length, BADGES.length)}
     <div class="row"><div class="label">다시 볼 문제<span class="num${wrong ? ' key' : ''}">${wrong}개</span></div></div>
   </div>
   <div class="panel melist">
     <div class="hd">설정</div>
     <button class="merow" data-act="meSound"><span><b>소리</b><small>배경음악 · 효과음 음량, 곡 고르기</small></span><i aria-hidden="true">›</i></button>
-    <button class="merow" data-go="quiz"><span><b>고양이 친구 · 배지</b><small>퀘스트 성적표 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
+    <button class="merow" data-go="quiz"><span><b>고양이 친구 · 상장</b><small>성적표 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
   </div>
   <div class="panel melist">
     <div class="hd">기록 보관</div>
@@ -754,7 +746,7 @@ function highView() {
     <div class="banner-text"><h1>고등 한자</h1><p><span class="num">${progress.seenHigh.length} / ${[10, 11, 12].reduce((n, g) => n + highList(g).length, 0)}</span>개를 봤어요</p></div>
   </section>
   <div class="tabs">${tabs}</div>
-  <div class="subbar"><p class="sub">${gradeLong(state.grade)} ${list.length}개 · 본 단어 <span class="num">${seen} / ${list.length}</span></p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 퀴즈</button></div>
+  <div class="subbar"><p class="sub">${gradeLong(state.grade)} ${list.length}개 · 본 단어 <span class="num">${seen} / ${list.length}</span></p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
   ${detail}
   <div class="panel"><p class="hknote">${NOTE[state.grade]}</p><div class="hklist">${rows}</div>
     <div class="hint">단어를 누르면 읽는 법과 쓰인 한자가 나와요 · 본 단어에는 빨간 점</div></div>`
@@ -787,9 +779,9 @@ function kanjiView() {
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
-  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.sound || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button></div>
+  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.rules || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
-  <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 퀴즈</button></div>
+  <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
   ${state.kanji && KANJI[state.kanji] ? `<div class="panel" id="kdetail">${kanjiInfo(state.kanji)}</div>` : ''}
   <div class="panel"><div class="kgrid">${cells}</div>
     <div class="hint">한자를 누르면 뜻과 읽는 법이 나와요 · 본 한자에는 빨간 점</div></div>`
@@ -934,8 +926,8 @@ function cardsView() {
     <div class="actions">
       <button class="btn" data-act="prevCard" ${i === 0 ? 'disabled' : ''}>${icon('left')}이전</button>
       ${type === 'verb' ? '<button class="btn" data-act="showConj">변화표 보기</button>' : ''}
-      ${type === 'ono' ? '<button class="btn" data-act="onoQuiz">퀴즈</button>' : ''}
-      ${type === 'num' ? '<button class="btn" data-act="numQuiz">퀴즈</button>' : ''}
+      ${type === 'ono' ? '<button class="btn" data-act="onoQuiz">문제 풀기</button>' : ''}
+      ${type === 'num' ? '<button class="btn" data-act="numQuiz">문제 풀기</button>' : ''}
       <button class="btn pri" data-act="nextCard" ${i === list.length - 1 ? 'disabled' : ''}>다음${icon('right')}</button>
     </div>
     ${nextLock}
@@ -1076,7 +1068,7 @@ function grammarView() {
   ${ghero}
   <div class="tabs gtabs">${tabs}</div>
   ${list.length ? `<div class="subbar"><p class="sub">${lv === 'saved' ? `저장한 문법 ${list.length}개` : `${lv} 문법 ${list.length}개 · 본 문법 <span class="num">${seen} / ${list.length}</span>`}</p>
-    ${quizOpen ? `<button class="btn" data-act="grammarQuiz">${lv === 'saved' ? '저장한 문법 퀴즈' : `${lv} 문법 퀴즈`}</button>` : `<span class="quizlock">${LOCK}퀴즈는 ${unlockHint('grammar', lv)}</span>`}</div>` : ''}
+    ${quizOpen ? `<button class="btn" data-act="grammarQuiz">${lv === 'saved' ? '저장한 문법 문제' : `${lv} 문법 문제`}</button>` : `<span class="quizlock">${LOCK}문제는 ${unlockHint('grammar', lv)}</span>`}</div>` : ''}
   <div class="panel glist">${items}${empty}</div>`
 }
 
@@ -1088,7 +1080,7 @@ const CAT_LINES = {
   shiro: ['천천히 해도 괜찮아요', '오늘 공부, 반짝반짝 빛났어요', '쉬었다 가도 돼요'],
   mikan: ['한 판 더 가요', '정답 맞히면 점프할 거예요', '오늘 기운 넘쳐요'],
   moka: ['헷갈리는 짝부터 정리해 봐요', '오늘은 복습부터 어때요', '차분히 하나씩요'],
-  hachi: ['달려 볼까요', '연속 정답 기록 깨 봐요', '준비 운동은 끝났어요'],
+  hachi: ['달려 볼까요', '오늘도 한 바퀴 돌아요', '준비 운동은 끝났어요'],
   gin: ['조용히, 꾸준히', '한 문제씩 쌓이고 있어요', '오늘도 수고했어요'],
   tora: ['어려운 것도 덤벼 봐요', '틀려도 다시 하면 돼요', '오늘은 몇 개 맞힐까요'],
   maru: ['조금만 하고 같이 쉬어요', '동글동글, 오늘도 한 교시', '졸리면 문제 하나만요'],
@@ -1131,7 +1123,7 @@ function buildFixQuiz() {
   const keys = GRAMMAR.filter(g => isOpen('grammar', g.level) && (g.similar || []).length).flatMap(g => g.examples.map((x, i) => x.jp.includes('［') && gfPicks(g, i) ? `gf:${g.id}:${i}` : null).filter(Boolean))
   return pickKeys(progress.wrongGrammar, keys).map(k => { const q = makeGrammarQuestion(k); q.mode = 'grammar'; return q })
 }
-// 실력 진단(월반 시험): 단계마다 한자 1 + 문법 1, 연속으로 둘 다 맞힌 단계까지 건너뛴다
+// 실력 진단(월반 시험): 단계마다 한자 1 + 문법 1, 맞힌 비율로 건너뛸 단계를 정한다
 const PLACE_TIERS = [
   { kanji: 2, lv: 'N5', to: 'e3', label: '초등학교 3학년 1학기' },
   { kanji: 4, lv: 'N4', to: 'e5', label: '초등학교 5학년 1학기' },
@@ -1150,11 +1142,22 @@ function buildPlacement() {
   return out
 }
 function applyPlacement(qz) {
-  let reached = -1
+  // 한 번 틀렸다고 멈추지 않는다: 거기까지 네 문제 중 세 문제꼴로 맞혔고 그 단계를 다 맞혔으면 인정, 한 단계를 다 틀리면 멈춘다
+  let reached = -1, right = 0, n = 0
   for (let ti = 0; ti < PLACE_TIERS.length; ti++) {
-    const qs = qz.list.filter(q => q.tier === ti)
-    if (qs.length && qs.every(q => !qz.missed.includes(q))) reached = ti; else break
+    const qs = qz.list.filter(q => q.tier === ti), ok = qs.filter(q => !qz.missed.includes(q)).length
+    right += ok; n += qs.length
+    if (!qs.length || !ok) break
+    if (ok === qs.length && right / n >= 0.75) reached = ti
   }
+  // 배치된 학년보다 높은 단계에서 틀린 문제는 쪽지 시험에 넣지 않는다
+  const over = qz.missed.filter(q => q.tier > Math.max(reached, 0))
+  for (const q of over) {
+    if (progress.review) delete progress.review[q.key]
+    if (progress.hist) delete progress.hist[q.key]
+    for (const f of ['wrong', 'wrongKanji', 'wrongGrammar']) progress[f] = progress[f].filter(k => k !== q.key)
+  }
+  qz.missed = qz.missed.filter(q => !over.includes(q))
   progress.placed = true
   if (reached < 0) { saveProgress(); return { label: '초등학교 1학년 1학기', skipped: 0 } }
   const t = PLACE_TIERS[reached], idx = stageIndex(t.to)
@@ -1171,7 +1174,7 @@ function placeDoneView(qz) {
     <div class="placedone">${mascot('cheer')}
       <small>${qz.list.length}문제 중 ${qz.right}개 정답 · 시작할 학기</small>
       <h1><span>${school}</span> <span>${rest.join(' ')}</span></h1>
-      <p>${p.skipped ? `앞의 ${p.skipped}칸은 통과로 했어요<br>성적은 「미」, 다시 풀어 올릴 수 있어요` : '처음부터 차근차근 시작해요'}</p>
+      <p>${p.skipped ? `앞의 ${p.skipped}칸은 통과로 했어요<br>성적은 「미」, 다시 봐서 올릴 수 있어요` : '처음부터 차근차근 시작해요'}</p>
       <button class="btn pri" data-act="questContinue">여기서 시작</button>
       <button class="btn" data-go="home">홈으로</button>
     </div>
@@ -1183,13 +1186,13 @@ function placeDoneView(qz) {
 const MISSIONS = [
   { id: 'cards10', label: '단어 카드 10장 보기', need: 10, get: t => t.cards, c: 'var(--sky)' },
   { id: 'cards20', label: '단어 카드 20장 보기', need: 20, get: t => t.cards, c: 'var(--sky)' },
-  { id: 'quiz1', label: '퀴즈 한 번 끝내기', need: 1, get: t => t.quizzes, c: 'var(--sun)' },
-  { id: 'quiz2', label: '퀴즈 두 번 끝내기', need: 2, get: t => t.quizzes, c: 'var(--sun)' },
+  { id: 'quiz1', label: '수업 한 번 끝내기', need: 1, get: t => t.quizzes, c: 'var(--sun)' },
+  { id: 'quiz2', label: '수업 두 번 끝내기', need: 2, get: t => t.quizzes, c: 'var(--sun)' },
   { id: 'correct15', label: '정답 15개 맞히기', need: 15, get: t => t.correct, c: 'var(--leaf)' },
   { id: 'correct30', label: '정답 30개 맞히기', need: 30, get: t => t.correct, c: 'var(--leaf)' },
   { id: 'scene1', label: '회화 장면 하나 열어 보기', need: 1, get: t => t.scenes || 0, c: 'var(--mint)' },
   { id: 'grammar3', label: '문법 3개 펼쳐 보기', need: 3, get: t => t.grammar, c: 'var(--mint)' },
-  { id: 'stage1', label: '퀘스트 한 칸 통과하기', need: 1, get: t => t.stages, c: 'var(--pink)' },
+  { id: 'stage1', label: '한 학기 통과하기', need: 1, get: t => t.stages, c: 'var(--pink)' },
   { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews, c: 'var(--pink)', when: () => Object.keys(progress.review || {}).length > 0 },
 ]
 // 날짜로 정해지는 오늘의 미션 3개 (쉬운 것 하나 + 나머지 둘)
@@ -1204,7 +1207,7 @@ function todayMissions() {
 }
 function missionsHTML(t, goal) {
   const ms = todayMissions(), done = ms.filter(m => m.get(t) >= m.need).length
-  const chest = t.chest ? `<div class="chestrow open"><span class="chest" lang="ja">花</span><span>선생님 도장을 받았어요 · <b class="num">+${t.chest} XP</b></span></div>`
+  const chest = t.chest ? `<div class="chestrow open"><span class="chest" lang="ja">花</span><span>선생님 도장을 받았어요</span></div>`
     : done === ms.length ? `<div class="chestrow ready"><span class="chest shake" lang="ja">花</span><button class="btn pri" data-act="openChest">숙제 검사 받기</button></div>`
     : `<div class="chestrow"><span class="chest locked" lang="ja">花</span><span>숙제 3개를 다 하면 선생님이 도장을 찍어 줘요</span></div>`
   return `<div class="panel goals"><div class="eyebrow">오늘의 숙제 <span class="num">· ${done} / ${ms.length}</span></div>
@@ -1234,12 +1237,12 @@ function reviewCardHTML() {
     <div class="chbig"><b class="num">${due}</b><span>${due ? '오늘 볼 문제' : tomorrow ? `내일 ${tomorrow}문제가 나와요` : '오늘 볼 문제'}</span></div>
     <div class="memlv"><span class="w">약함 ${lv[0]}</span><span class="m">보통 ${lv[1]}</span><span class="s">강함 ${lv[2]}</span></div>
     <button class="btn pri" data-act="startReview" ${due ? '' : 'disabled'}>${due ? '쪽지 시험 보기' : '오늘은 다 봤어요'}</button>
-    <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 네 번 연속 맞히면 끝나요</p></div>`
+    <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 네 번 내리 맞히면 끝나요</p></div>`
 }
 const PASS_LINE = { N5: 80, N4: 90, N3: 95, N2: 90, N1: 100 }
 function mockCardHTML() {
   const btns = LEVELS.slice().reverse().map(l => { const open = isOpen('grammar', l), best = (progress.mock || {})[l]
-    return `<button class="mockbtn${open ? '' : ' locked'}${best >= PASS_LINE[l] ? ' passed' : ''}" data-act="startMock" data-level="${l}" ${open ? '' : 'disabled'}>${open ? '' : LOCK}<b>${l}</b><small>${best != null ? best + '점' : open ? '도전' : '잠김'}</small></button>` }).join('')
+    return `<button class="mockbtn${open ? '' : ' locked'}${best >= PASS_LINE[l] ? ' passed' : ''}" data-act="startMock" data-level="${l}" ${open ? '' : 'disabled'}>${open ? '' : LOCK}<b>${l}</b><small>${best != null ? best + '점' : open ? '보기' : '잠김'}</small></button>` }).join('')
   return `<div class="panel challenge"><div class="eyebrow">JLPT 실력 체크 <span class="num">· 문자·문법 30문제</span></div>
     <div class="mockbtns">${btns}</div><p class="chnote">문자·문법만 점검해요(독해·청해 없음) · 합격선 수준이면 合 도장</p></div>`
 }
@@ -1267,7 +1270,7 @@ async function showReportCard(schoolId) {
   for (const st of stages) { const key = st.grade || st.name, row = rows.find(x => x.key === key); row ? row.list.push(st) : rows.push({ key, list: [st] }) }
   const marks = stages.map(st => progress.stages[st.id] || 0), done = marks.every(n => n)
   const grown = growth()
-  const stats = [['성적', [3, 2, 1].map(n => `${gradeOf(n)} ${marks.filter(m => m === n).length}`).join(' · ')], ['이번 달 출석', `${monthDays().length}일`], ['고친 답', `${grown.fixed}문제`], ['배지', `${progress.badges.length}개`]]
+  const stats = [['성적', [3, 2, 1].map(n => `${gradeOf(n)} ${marks.filter(m => m === n).length}`).join(' · ')], ['이번 달 출석', `${monthDays().length}일`], ['고친 답', `${grown.fixed}문제`], ['상장', `${progress.badges.length}개`]]
   const L = 120, R = 960, T = 440, HEAD = 76, RH = 96, tableEnd = T + HEAD + rows.length * RH, statTop = tableEnd + 60
   const W = 1080, H = statTop + 500, c = document.createElement('canvas'); c.width = W; c.height = H
   const g = c.getContext('2d')
@@ -1335,7 +1338,7 @@ function talkSeenCount(s) { return s.lines.filter((_, i) => talkLearned(s.id, i)
 function talkView() {
   const scenes = typeof TALK === 'undefined' ? [] : TALK
   const stamps = Object.keys(progress.talkStamps).length
-  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장 · 장면 퀴즈를 통과하면 도장</p></div></div>`
+  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장 · 장면 시험을 통과하면 도장</p></div></div>`
   if (!state.talkScene || !talkScene(state.talkScene)) {
     const board = scenes.map(s => `<span class="tcell${progress.talkStamps[s.id] ? ' on' : ''}" title="${s.name}"><span class="tstamp" lang="ja">${s.mark}</span></span>`).join('')
     const cards = scenes.map(s => {
@@ -1347,8 +1350,8 @@ function talkView() {
     }).join('')
     return `${head}
     <div class="panel tboard"><div class="eyebrow">장면 도장판 <span class="num">· ${stamps} / ${scenes.length}</span></div><div class="tgrid">${board}</div>
-      <div class="hint">장면마다 퀴즈 10문제 중 8개 이상 맞히면 도장이 찍혀요</div></div>
-    <div class="subbar"><p class="sub">장면 ${scenes.length}개 · 문장 ${scenes.reduce((n, s) => n + s.lines.length, 0)}개</p><button class="btn" data-act="talkQuiz">모든 장면 퀴즈</button></div>
+      <div class="hint">장면마다 시험 10문제 중 8개 이상 맞히면 도장이 찍혀요</div></div>
+    <div class="subbar"><p class="sub">장면 ${scenes.length}개 · 문장 ${scenes.reduce((n, s) => n + s.lines.length, 0)}개</p><button class="btn" data-act="talkQuiz">모든 장면 문제</button></div>
     <div class="tscenes">${cards}</div>`
   }
   const s = talkScene(state.talkScene), st = progress.talkStamps[s.id]
@@ -1366,9 +1369,9 @@ function talkView() {
   return `
   <div class="tdetailhead"><button class="btn icon-only" data-act="talkBack" aria-label="장면 목록으로">${icon('left')}</button>
     <span class="tmark" lang="ja">${s.mark}</span><div><b>${s.name}</b><small>${s.desc}</small></div>${st ? '<span class="tdone" lang="ja">済</span>' : ''}</div>
-  <div class="subbar"><button class="btn${state.showCasual ? ' on' : ''}" data-act="talkCasual">${state.showCasual ? '존댓말로 보기' : '반말로 보기'}</button><button class="btn pri" data-act="talkQuiz">${st ? '장면 퀴즈 다시' : '장면 퀴즈 · 도장 받기'}</button></div>
+  <div class="subbar"><button class="btn${state.showCasual ? ' on' : ''}" data-act="talkCasual">${state.showCasual ? '존댓말로 보기' : '반말로 보기'}</button><button class="btn pri" data-act="talkQuiz">${st ? '장면 시험 다시' : '장면 시험 · 도장 받기'}</button></div>
   <div class="panel tlines">${lines}</div>
-  <p class="locknote">퀴즈에서 맞힌 문장에는 '익힘'이 표시돼요</p>`
+  <p class="locknote">시험에서 맞힌 문장에는 '익힘'이 표시돼요</p>`
 }
 
 // ───── 퀘스트 지도 ─────
@@ -1393,7 +1396,7 @@ function questView() {
     if (!stageUnlocked(first)) {
       return `<section class="school locked" style="${color}">
         <div class="schoolhd"><span class="smark">${schoolIcon(s.id)}</span><div><b>${s.name}</b><small>${SCHOOLS[si - 1].name} 졸업 시험을 통과하면 열려요</small></div>${LOCK}</div>
-        <div class="reward">보상 미리보기 · ${s.reward}</div></section>`
+        <div class="reward">통과하면 받는 것 · ${s.reward}</div></section>`
     }
     const done = s.stages.filter(x => stageStars(x.id)).length
     const grad = done === s.stages.length
@@ -1422,17 +1425,17 @@ function questView() {
         ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div></section>`
   }).join('')
   return `
-  <div class="questhead">${mascot('mascot')}<div><span class="lvchip">${rankName()}</span><h1>일본어 학교 퀘스트</h1>
-    <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">배지 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
-  <div class="questbar"><button class="btn pri" data-act="questContinue">이어서 도전</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
+  <div class="questhead">${mascot('mascot')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
+    <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">상장 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
+  <div class="questbar"><button class="btn pri" data-act="questContinue">이어서 수업</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
   ${schools}
   <section class="panel catbox">
     <div class="hd">고양이 친구들<span class="num">${CATS.filter(catOpen).length} / ${CATS.length}</span></div>
-    <p class="cathint">친구를 누르면 단짝이 돼요 · 단짝은 홈과 퀴즈에서 함께해요</p>
+    <p class="cathint">친구를 누르면 단짝이 돼요 · 단짝은 홈과 수업에서 함께해요</p>
     <div class="cats">${CATS.map(catCard).join('')}</div>
   </section>
   <section class="panel badgebox">
-    <div class="hd">배지<span class="num">${progress.badges.length} / ${BADGES.length}</span></div>
+    <div class="hd">상장<span class="num">${progress.badges.length} / ${BADGES.length}</span></div>
     <div class="badges">${BADGES.map(b => badgeHTML(b, progress.badges.includes(b.id))).join('')}</div>
   </section>`
 }
@@ -1455,7 +1458,7 @@ function stageDoneView() {
     ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${qz.missed.map(q => `<div class="row wrongrow">${q.review}</div>`).join('')}` : ''
   const nextBtn = passed && next
     ? `<button class="btn pri" data-act="startStage" data-id="${next.id}">${qz.graduated ? `${schoolOf(next.school).name} 입학하기` : `다음 · ${next.name}`}</button>`
-    : passed ? '' : `<button class="btn pri" data-act="startStage" data-id="${st.id}">다시 도전</button>`
+    : passed ? '' : `<button class="btn pri" data-act="startStage" data-id="${st.id}">다시 보기</button>`
   return `
   <div class="panel">
     <div class="done${passed ? '' : ' fail'}">
@@ -1465,8 +1468,8 @@ function stageDoneView() {
       ${qz.stars ? `<div class="biggrade g${qz.stars}"><span>${gradeOf(qz.stars)}</span><small>${['', '통과', '하나 틀림', '모두 정답'][qz.stars]}</small></div>` : ''}
       <div class="stats">
         <div class="stat"><b class="num">${qz.right} / ${total}</b><small>맞힌 문제</small></div>
-        <div class="stat"><b class="num">+${qz.xp}</b><small>얻은 XP</small></div>
-        <div class="stat"><b class="num">${qz.best}</b><small>최고 연속</small></div>
+        <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
+        <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
       </div>
     </div>
     ${grownHTML(qz)}
@@ -1483,6 +1486,8 @@ function stageDoneView() {
 }
 
 // ───── 퀴즈 ─────
+// 문제를 푸는 동안에는 앱 머리줄이 없으므로 소리 버튼을 문제 화면 머리에도 둔다
+const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-act="music"></button><button class="soundbtn" data-act="sound"></button></span>'
 function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
@@ -1490,19 +1495,17 @@ function quizHeader() {
       fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>`}
-      <div class="stagename"><small>${H[1]}</small><b>${H[2]}</b></div>
-      <span class="stagegoal">${H[3]}</span></div>`
+      <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
   }
   if (state.quizMode === 'stage') {
     const st = STAGES.find(s => s.id === state.stage), sc = schoolOf(st.school)
     return `<div class="stagebar" style="--c:var(--${sc.color});--ct:var(--${sc.color}-t)">
-      <button class="btn icon-only" data-act="toMap" aria-label="퀘스트 성적표로">${icon('left')}</button>
-      <div class="stagename"><small>${sc.name}</small><b>${st.name}</b></div>
-      <span class="stagegoal">${stageSize(st)}문제 중 ${passNeed(st)}개 이상</span></div>`
+      <button class="btn icon-only" data-act="toMap" aria-label="성적표로">${icon('left')}</button>
+      <div class="stagename"><small>${sc.name} · ${stageSize(st)}문제 중 ${passNeed(st)}개 이상</small><b>${st.name}</b></div>${soundButtons()}</div>`
   }
   const modes = [['verb', '동사'], ['kanji', '한자'], ['grammar', '문법'], ['talk', '회화'], ['num', '숫자'], ['ono', '의성어']]
     .map(([m, label]) => `<button class="${state.quizMode === m ? 'on' : ''}" data-act="quizMode" data-mode="${m}">${label}</button>`).join('')
-  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="퀘스트 성적표로">${icon('left')}</button>`
+  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="성적표로">${icon('left')}</button>`
   // 한 줄로: [←][동사 | 한자 | 문법] + 동사는 수준, 한자는 학년, 문법은 급수 고르기
   const grades = state.quizMode === 'verb'
     ? `<select class="gradesel" data-act="verbLevelSel" aria-label="동사 수준 고르기">${['all', 'elem', 'mid', 'high'].map(l => { const lock = l !== 'all' && !isOpen('verb', l); return `<option value="${l}" ${state.verbQuizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 동사 전체' : `${VERB_LEVELS[l]} 동사${lock ? ' (잠김)' : ''}`}</option>` }).join('')}</select>`
@@ -1517,7 +1520,7 @@ function quizHeader() {
     : state.quizMode === 'grammar'
     ? `<select class="gradesel" data-act="quizLevelSel" aria-label="급수 고르기">${[...LEVELS, 'all', 'saved'].map(l => { const lock = LEVELS.includes(l) && !isOpen('grammar', l); return `<option value="${l}" ${state.quizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 급수 전체' : l === 'saved' ? `★ 저장한 문법 (${progress.savedGrammar.length})` : l + (lock ? ' (잠김)' : '')}</option>` }).join('')}</select>`
     : ''
-  return `<div class="quizbar">${back}<div class="tabs">${modes}</div>${grades}</div>`
+  return `<div class="quizbar">${back}<div class="tabs">${modes}</div>${grades}${soundButtons()}</div>`
 }
 
 // 퀴즈 메뉴: 스테이지를 푸는 중이거나 자유 연습이면 문제 화면, 아니면 퀘스트 지도
@@ -1530,7 +1533,7 @@ function quizTop(qz) {
   const answered = qz.picked !== null && qz.i < qz.list.length
   const pct = Math.min(100, (qz.i + (answered ? 1 : 0)) / qz.list.length * 100)
   return `<div class="qtop"><div class="qbar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-    <span class="combo${qz.comboPop ? ' pop' : ''}">${qz.again ? `다시 풀기 ${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}` : qz.combo >= 2 ? `${qz.combo}연속 정답` : `${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}`}</span></div>`
+    <span class="combo${qz.comboPop ? ' pop' : ''}">${qz.again ? `다시 풀기 ${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}` : `${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}`}</span></div>`
 }
 
 function quizView() {
@@ -1541,6 +1544,7 @@ function quizView() {
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
   if (state.quizMode === 'sound' && state.soundPhase === 'learn') return quizHeader() + soundLearnView()
+  if (!qz.t0) qz.t0 = Date.now()
   if (!qz.list.length && state.quizMode === 'review') return quizHeader() + `<div class="panel"><div class="gempty">${mascot('cheer')}<p>오늘 복습할 문제가 없어요<br>틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요</p><button class="btn pri" data-go="home">홈으로</button></div></div>`
   if (!qz.list.length) return quizHeader() + `
   <div class="panel"><div class="gempty">${mascot('think')}<p>저장한 문법이 아직 없어요.<br><b>문법</b> 메뉴에서 헷갈리는 문법에 <b>☆ 저장</b>을 눌러 보세요</p>
@@ -1591,7 +1595,7 @@ function quizView() {
   const fb = (good, real) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 마스터</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -1606,6 +1610,12 @@ function quizView() {
   </div>`
 }
 
+// 문제 화면을 처음 연 때부터 결과를 처음 본 때까지
+function spentTime(qz) {
+  if (!qz.t1) qz.t1 = Date.now()
+  const s = Math.max(1, Math.round((qz.t1 - (qz.t0 || qz.t1)) / 1000))
+  return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`
+}
 function quizDoneView() {
   const qz = state.quiz
   if (qz.place) return placeDoneView(qz)
@@ -1624,8 +1634,8 @@ function quizDoneView() {
       <p>${perfect ? '모두 맞혔어요' : qz.right >= total * 0.6 ? '잘했어요' : '한 번 더 해 봐요'}</p>
       <div class="stats">
         <div class="stat"><b class="num">${qz.right} / ${total}</b><small>맞힌 문제</small></div>
-        <div class="stat"><b class="num">+${qz.xp}</b><small>얻은 XP</small></div>
-        <div class="stat"><b class="num">${qz.best}</b><small>최고 연속</small></div>
+        <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
+        <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
       </div>
     </div>
     ${qz.mock ? mockResultHTML(qz.mock) : ''}
@@ -1636,7 +1646,7 @@ function quizDoneView() {
     ${qz.fixedSure ? `<div class="surefixed"><b class="num">${qz.fixedSure}개</b><span>잘못 알던 답을 이번에 고쳤어요</span></div>` : ''}
     ${rewardsHTML(qz)}
     ${list}
-    <div class="actions"><button class="btn pri" data-act="restartQuiz">${state.quizMode === 'mini' ? '5문제 더' : '다시 풀기'}</button><button class="btn" data-go="home">처음으로</button></div>
+    <div class="actions"><button class="btn pri" data-act="restartQuiz">${state.quizMode === 'mini' ? '5문제 더' : '다시 풀기'}</button><button class="btn" data-go="home">홈으로</button></div>
   </div>`
 }
 
@@ -1647,7 +1657,7 @@ function soundSeen() { return new Set([...progress.learnedKanji, ...progress.wro
 function buildSound() {
   const L = soundById(state.soundId)
   if (!L || !['pre', 'run'].includes(state.soundPhase)) return []
-  const all = progress.sound || (progress.sound = {}), me = all[L.id], known = soundSeen()
+  const all = progress.rules || (progress.rules = {}), me = all[L.id], known = soundSeen()
   const skip = new Set([...soundWords()[L.id].rule.filter(x => known.has(x.key)).map(x => x.w), ...((me && me.used) || []), ...soundExamples(L).map(x => x.w)])
   if (state.soundPhase === 'pre') return soundPick(L, SOUND_TEST, skip).map(it => makeSoundQuestion(L, it, true))
   const post = soundPick(L, SOUND_TEST, skip)
@@ -1672,7 +1682,7 @@ function pickQuiet(qz, q, i) {
   { const r = (progress.recentQ || []).filter(x => x !== q.key); r.push(q.key); progress.recentQ = r.slice(-400) }
   SFX.tap()
   if (state.soundPhase === 'pre' && qz.i === qz.list.length - 1) {
-    progress.sound[state.soundId] = { pre: qz.quiet.right, used: qz.quiet.list.map(x => x.q.word), date: todayStr() }
+    ;(progress.rules || (progress.rules = {}))[state.soundId] = { pre: qz.quiet.right, used: qz.quiet.list.map(x => x.q.word), date: todayStr() }
     saveProgress()
     state.soundPhase = 'learn'; newQuiz(); render(); window.scrollTo(0, 0)
     return
@@ -1682,12 +1692,12 @@ function pickQuiet(qz, q, i) {
   if (!ACTIONS.nextQ()) render()
 }
 function saveSound(qz) {
-  const me = progress.sound[state.soundId]
+  const me = (progress.rules || {})[state.soundId]
   // 처음 배운 날의 결과만 남긴다 (다시 배워도 덮어쓰지 않는다)
   if (me && me.post === undefined && qz.quiet) { me.post = qz.quiet.right; me.used = [...me.used, ...qz.quiet.list.map(x => x.q.word)]; me.n = qz.quiet.n }
 }
 function soundRow(L, extra) {
-  const me = (progress.sound || {})[L.id]
+  const me = (progress.rules || {})[L.id]
   const sub = !me ? L.to : me.post === undefined ? `${L.to} · 배우는 중` : `${L.to} · 처음 보는 낱말 ${me.pre} → ${me.post} / ${SOUND_TEST}`
   return `<button class="merow" data-act="soundOpen" data-id="${L.id}"><span><b>${L.name}</b><small>${sub}</small></span><i aria-hidden="true">›</i></button>`
 }
@@ -1714,7 +1724,7 @@ function soundLearnView() {
     <div class="actions"><button class="btn pri" data-act="soundRun">연습하고 확인하기</button></div></div>`
 }
 function soundDoneView(qz) {
-  const L = soundById(state.soundId), me = progress.sound[L.id], z = qz.quiet || { n: 0, right: 0, list: [] }
+  const L = soundById(state.soundId), me = (progress.rules || {})[L.id] || { pre: 0 }, z = qz.quiet || { n: 0, right: 0, list: [] }
   const prac = qz.list.filter(q => !q.quiet).length
   const first = me && me.post === z.right
   const line = !me ? '' : z.right > me.pre ? '처음 보는 낱말을 더 많이 읽었어요' : z.right === me.pre ? '이번에는 비슷했어요' : '이번에는 줄었어요. 낱말이 6개뿐이라 운도 커요'
@@ -1730,7 +1740,7 @@ function soundDoneView(qz) {
 }
 // 나의 기록: 수업을 모두 더한 결과 (규칙이 정말 도움이 됐는지)
 function soundScoreHTML() {
-  const a = Object.values(progress.sound || {}).filter(x => x.post !== undefined)
+  const a = Object.values(progress.rules || {}).filter(x => x.post !== undefined)
   if (!a.length) return ''
   const n = a.length * SOUND_TEST, pre = a.reduce((t, x) => t + x.pre, 0), post = a.reduce((t, x) => t + x.post, 0)
   return `<div class="panel growcard"><div class="eyebrow">한국 소리로 읽기 <span class="num">· ${a.length} / ${SOUND.length}</span></div>
@@ -1771,7 +1781,7 @@ function pickAgain(qz, q, i, x, y) {
   if (ok) qz.againRight++
   qz.say = ok ? '이번에는 맞혔어요' : pickOne(ENCOURAGE)
   render()
-  if (ok) { SFX.good(); confetti(x, y, 24) } else SFX.bad()
+  ok ? SFX.good() : SFX.bad()
   showFeedback()
 }
 function againHTML(qz) {
@@ -1869,7 +1879,7 @@ function pick(i) {
     qz.right++
     qz.combo++; qz.best = Math.max(qz.best, qz.combo); qz.comboPop = qz.combo >= 2
     progress.bestCombo = Math.max(progress.bestCombo || 0, qz.combo)
-    qz.say = qz.combo >= 3 ? `${qz.combo}연속이에요, 대단해요` : pickOne(CHEERS)
+    qz.say = pickOne(CHEERS)
     if (!progress[learned].includes(q.key)) progress[learned].push(q.key)
     progress[wrong] = progress[wrong].filter(k => k !== q.key)
   } else {
@@ -1884,8 +1894,7 @@ function pick(i) {
     const gain = qz.combo >= 3 ? 15 : 10
     qz.xp += gain
     ;(qz.combo >= 3 ? SFX.combo : SFX.good)()
-    confetti(x, y, qz.combo >= 3 ? 40 : 24)
-    addXP(gain, x, y - 20)
+    addXP(gain)
   } else {
     SFX.bad()
   }
@@ -1904,8 +1913,8 @@ function startStage(id) {
 const ACTIONS = {
   prevCard() { state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
   nextCard() { state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
-  sound() { toggleSoundPanel(); return true },
-  music() { toggleSoundPanel(); return true },
+  sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
+  music() { setVol('music', progress.music ? 0 : progress.musicVol || 0.6, true); return true },
   grammarLevel(btn) { state.grammarLevel = btn.dataset.level; state.grammarOpen = null },
   startStage(btn) { startStage(btn.dataset.id); return true },
   questContinue() { startStage(STAGES[currentStageIndex()].id); return true },
@@ -1940,7 +1949,7 @@ const ACTIONS = {
     const id = btn.dataset.id, s = progress.savedGrammar
     progress.savedGrammar = s.includes(id) ? s.filter(x => x !== id) : [...s, id]
     saveProgress()
-    if (progress.savedGrammar.includes(id)) { const [x, y] = centerOf(btn); confetti(x, y, 10); SFX.good() }
+    if (progress.savedGrammar.includes(id)) { SFX.good() }
   },
   showConj() { state.verb = state.cardIdx.verb; state.conjMode = 'one'; go('conj'); return true },
   cardType(btn) { state.cardType = btn.dataset.type; state.kanji = null; markSeen() },
@@ -2019,12 +2028,11 @@ const ACTIONS = {
     if (ok) { todayStats().correct++; if (!progress.learnedGrammar.includes(c.key)) progress.learnedGrammar.push(c.key); addXP(10) }
     else { rv[c.key] = { step: 0, due: todayStr(1) }; if (!progress.wrongGrammar.includes(c.key)) progress.wrongGrammar.push(c.key) }
     saveProgress(); ok ? SFX.good() : SFX.bad()
-    if (ok) { const [x, y] = centerOf(btn); confetti(x, y, 24) }
   },
   meExport() { exportProgress(); return true },
   meImport() { document.getElementById('importfile')?.click(); return true },
   meReset() {
-    if (!confirm('모든 공부 기록을 지울까요?\n성적, 고양이 친구, 배지, 복습 기록이 모두 사라지고 되돌릴 수 없어요')) return true
+    if (!confirm('모든 공부 기록을 지울까요?\n성적, 고양이 친구, 상장, 복습 기록이 모두 사라지고 되돌릴 수 없어요')) return true
     if (!confirm('정말 지울까요? 먼저 "기록 내보내기"로 저장해 두는 걸 권해요')) return true
     try { localStorage.removeItem(STORE_KEY) } catch { /* 무시 */ }
     location.reload(); return true
@@ -2044,7 +2052,7 @@ const ACTIONS = {
   soundExit() { go('kanji'); return true },
   soundOpen(btn) {
     state.soundId = btn.dataset.id
-    const p = (progress.sound || {})[state.soundId]
+    const p = (progress.rules || {})[state.soundId]
     state.soundPhase = p ? 'learn' : 'pre'
     newQuiz(); window.scrollTo(0, 0)
   },
@@ -2058,7 +2066,7 @@ const ACTIONS = {
     const gain = 30 + Math.floor(Math.random() * 11) * 5
     t.chest = gain; progress.chests = (progress.chests || 0) + 1
     const [x, y] = centerOf(btn)
-    confetti(x, y, 60); SFX.done(); addXP(gain, x, y - 30)
+    confetti(x, y, 60); SFX.done(); addXP(gain)
     checkBadges(); saveProgress(); render()
     return true
   },
