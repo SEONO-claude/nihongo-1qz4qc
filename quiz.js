@@ -66,8 +66,48 @@ function verbChoices(word, form) {
   const KO = { can: '~할 수 있다', make: '~하게 하다', want: '~하고 싶다' }
   return { answer, others: [conjugate(word, flip[Math.random() < 0.5 ? 0 : 1]), ...vs.map(v => v[1])], note: vs.map(([k, v]) => `${v.kanji}: ${KO[k]}의 꼴`).join(' · ') }
 }
+// ───── 새 동사 문제 (열쇠 "kaku:te") ─────
+// te·ta 음편 · pot·pas·cau 가능·수동·사역 · read 읽기(중·고등) · "vp_tomaru:i|t" 자동사/타동사 짝
+// 예전 열쇠("kaku:past")는 쪽지 시험에 남아 있을 때만 쓴다
+const TE_ENDS = { う: 'って', つ: 'って', る: 'って', む: 'んで', ぶ: 'んで', ぬ: 'んで', く: 'いて', ぐ: 'いで', す: 'して' }
+const TE_BAD = { う: ['いて', 'んで', 'いで'], つ: ['ちて', 'いて', 'んで'], る: ['いて', 'んで', 'て'], む: ['って', 'みて', 'いで'], ぶ: ['って', 'いて', 'びて'], ぬ: ['って', 'いて', 'にて'], く: ['って', 'きて', 'んで'], ぐ: ['いて', 'って', 'んで'], す: ['って', 'いて', 'しって'] }
+const TE_RULE = { う: 'う·つ·る → って', つ: 'う·つ·る → って', る: 'う·つ·る → って', む: 'む·ぶ·ぬ → んで', ぶ: 'む·ぶ·ぬ → んで', ぬ: 'む·ぶ·ぬ → んで', く: 'く → いて', ぐ: 'ぐ → いで (탁음)', す: 'す → して' }
+const VERB_KIND = { pot: ['~할 수 있다 (가능)', w => E_ROW[w] ], pas: ['~되다·~당하다 (수동)', w => A_ROW[w] + 'れ'], cau: ['~하게 하다 (사역)', w => A_ROW[w] + 'せ'], cp: ['억지로 ~하게 되다 (사역수동)', w => A_ROW[w] + 'せられ'] }
+const pairById = id => (typeof VERB_PAIRS === 'undefined' ? [] : VERB_PAIRS).find(p => p[0] === id)
+function makeVerbNew(key) {
+  const [id, form] = key.split(':')
+  if (id.startsWith('vp_')) {
+    const [, n, vi, vt, koI, koT] = pairById(id.slice(3)), self = form === 'i'
+    const s = (p, v) => furi(`${n}${p}${v}`), ok = self ? s('が', vi) : s('を', vt), ko = self ? koI : koT
+    const why = '저절로 되면 が + 자동사, 일부러 하면 を + 타동사'
+    return { key, head: `<div class="gq ko">${ko}</div>`, prompt: '일본어로는', right: why,
+      choices: shuffle([s('が', vi), s('を', vt), s('を', vi), s('が', vt)].map(html => ({ html, ok: html === ok }))),
+      wrong: `<span lang="ja">${ok}</span> = ${ko} · ${why}`, review: `<span class="jp" lang="ja">${ok}</span><span class="dim">${ko}</span>` }
+  }
+  const w = wordById(id), end = w.reading.slice(-1)
+  const tail = t => [...w.ruby.map(p => p.slice()).map((p, i, l) => i === l.length - 1 ? [p[0].slice(0, -1), p[1]] : p).filter(p => p[0]), [t, '']]
+  const html = t => rubyHTML(tail(t))
+  if (form === 'read') return { key, head: wordCells(w.kanji), prompt: `읽는 법은 <span class="dim">· ${w.meaning}</span>`,
+    choices: readChoices(w.kanji, w.reading, [WORDS.filter(x => verbLevel(x) === verbLevel(w)).map(x => [x.kanji, x.reading]), Object.values(KANJI).flatMap(k => k.examples)]),
+    right: `${w.kanji} = ${w.meaning}`, wrong: `${w.kanji} = ${w.reading} (${w.meaning})`,
+    review: `<span class="jp" lang="ja">${rubyHTML(w.ruby)}</span><span class="dim">${w.meaning}</span>` }
+  if (form === 'te' || form === 'ta') {
+    const go = w.kanji === '行く', ok = go ? 'って' : TE_ENDS[end], to = t => form === 'te' ? t : t.slice(0, -1) + (t.endsWith('で') ? 'だ' : 'た')
+    const bad = go ? ['いて', 'きて', 'んで'] : TE_BAD[end].filter(x => x !== ok)
+    const rule = go ? '行く만 예외로 って' : `1그룹 ${TE_RULE[end]}`
+    return { key, head: masuRow(w.ruby, { size: 'sm' }), prompt: `${form === 'te' ? 'て형(~하고, ~해서)' : 'た형(~했다)'}은 <span class="dim">· ${w.meaning}</span>`,
+      choices: shuffle([ok, ...bad].map(t => ({ html: html(to(t)), ok: t === ok }))),
+      right: rule, wrong: `<span lang="ja">${html(to(ok))}</span> · ${rule}`, review: `<span class="jp" lang="ja">${html(to(ok))}</span><span class="dim">${w.meaning}</span>` }
+  }
+  const all = Object.keys(VERB_KIND).map(k => ({ k, html: html(VERB_KIND[k][1](end) + 'ます') })), me = all.find(x => x.k === form)
+  return { key, head: masuRow(w.ruby, { size: 'sm' }), prompt: `${VERB_KIND[form][0]} 꼴은 <span class="dim">· ${w.meaning}</span>`,
+    choices: shuffle(all.map(x => ({ html: x.html, ok: x === me, why: x === me ? '' : `고른 것은 ${VERB_KIND[x.k][0]}` }))),
+    right: VERB_KIND[form][0], wrong: `<span lang="ja">${me.html}</span> = ${VERB_KIND[form][0]}`,
+    review: `<span class="jp" lang="ja">${me.html}</span><span class="dim">${VERB_KIND[form][0]}</span>` }
+}
 function makeVerbQuestion(key) {
   const [id, form] = key.split(':')
+  if (!FORMS.includes(form)) return makeVerbNew(key)
   const word = wordById(id)
   // 현재 긍정이면 절반은 "먹을 겁니다"(미래)로 묻는다
   const future = form === 'present' && Math.random() < 0.5
@@ -90,8 +130,21 @@ function makeVerbQuestion(key) {
 // 동사 수준: elem 초등, mid 중학, high 고등
 const VERB_LEVELS = { elem: '초등', mid: '중학', high: '고등' }
 function verbLevel(w) { return w.level || 'elem' }
-function verbKeys(level) {
-  return WORDS.filter(w => level === 'all' ? opened('verb', verbLevel(w)) : verbLevel(w) === level).flatMap(w => FORMS.map(f => `${w.id}:${f}`))
+function verbKeys(level, verbAll) {
+  const use = lv => level === 'all' ? opened('verb', lv) : lv === level
+  const kinds = w => {
+    const lv = verbLevel(w), out = []
+    if (lv !== 'elem') out.push('read')
+    if (lv === 'elem' && w.group === 1) out.push('te', 'ta')
+    // 開く의 가능형 開ける처럼 다른 동사와 글자가 같아지면 빼고, 마음대로 할 수 없는 동사도 뺀다
+    if (lv !== 'high' && w.group === 1 && !NO_WILL.has(w.id) && !WORDS.some(x => x.kanji === w.kanji.slice(0, -1) + E_ROW[w.kanji.slice(-1)] + 'る')) out.push('pot', 'pas', 'cau')
+    return out.map(f => `${w.id}:${f}`)
+  }
+  const pairs = (typeof VERB_PAIRS === 'undefined' ? [] : VERB_PAIRS).filter(p => use(p[6])).flatMap(p => [`vp_${p[0]}:i`, `vp_${p[0]}:t`])
+  // 갈래마다 고르게 나오도록, 많은 갈래에서는 덜어 낸다
+  const all = WORDS.filter(w => use(verbLevel(w))).flatMap(kinds), by = {}
+  for (const k of [...all, ...pairs]) { const f = k.startsWith('vp_') ? 'pair' : /:t[ea]$/.test(k) ? 'te' : k.endsWith(':read') ? 'read' : 'kind'; (by[f] = by[f] || []).push(k) }
+  return verbAll ? Object.values(by).flat() : (n => Object.values(by).flatMap(l => shuffle(l).slice(0, n)))(Math.max(40, Math.min(...Object.values(by).map(l => l.length))))
 }
 function buildVerbQuiz(wrongKeys, level = 'all') {
   return pickKeys(wrongKeys, verbKeys(level)).map(makeVerbQuestion)
@@ -422,12 +475,13 @@ function kanaTail(w) { return (w.match(/[ぁ-ゖ]+$/) || [''])[0] }
 function hira(s) { return s.replace(/[ァ-ヶ]/g, x => String.fromCharCode(x.charCodeAt(0) - 96)) }
 // 앱에 실린 낱말의 모든 읽기. 같은 낱말의 다른 바른 읽기가 오답으로 나오지 않게 한다
 // 앱에 실린 읽기 말고도 맞는 읽기. 오답으로 내지 않는다
-const ALT_READS = '竹林 ちくりん|山道 さんどう やまみち|足音 そくおん|大声 たいせい|春雨 しゅんう はるさめ|海辺 かいへん|親子 しんし|青空 せいくう|夕日 せきじつ|朝日 ちょうじつ|右手 うしゅ|左手 さしゅ|目玉 もくぎょく|川岸 せんがん|谷川 こくせん|夜空 やくう|雪山 せつざん|石橋 せっきょう|星空 せいくう|砂浜 さひん|父親 ふしん|母親 ぼしん|指先 しせん|手首 しゅしゅ|裏口 りこう|出口 しゅっこう|北国 ほっこく きたぐに|南国 なんごく|古里 ふるさと|花火 かか|手紙 しゅし|夏山 かざん|冬山 とうざん|荒波 こうは|横顔 おうがん|黒船 こくせん|毛皮 もうひ|木陰 こかげ|足首 そくしゅ|月日 つきひ がっぴ|身体 からだ しんたい|憧憬の念 どうけいのねん|無頓着 むとんじゃく|分泌 ぶんぴ|執着 しゅうじゃく|唯一 ゆいつ|堪能 かんのう|寄贈 きそう|荘厳 しょうごん|音声 おんじょう|顧客 こかく|図書館 ずしょかん|貪欲 とんよく|登山 とうざん|妄言 ぼうげん|妄想 もうぞう ぼうそう|大衆 だいしゅ|示唆 じさ|頭蓋骨 とうがいこつ|頭痛 とうつう|逐一 ちくいつ|嫡子 てきし|嫡出 てきしゅつ|静寂 じょうじゃく|疫病 やくびょう|自然 しねん|田畑 たばた でんぱた|川沿い かわそい|人形 ひとがた|拍手 かしわで|無事 ぶじ|冥土 めいど|唯一無二 ゆいつむに ゆいいつむじ|貫通 かんつう|音色 おんしょく|文章 もんじょう|不便 ふべん|水仙 すいせん|三階 さんかい さんがい|何階 なんがい なんかい|女人 にょにん|木琴 もっきん|小川 おがわ|一軒 いっけん|西欧 さいおう|内臓 ないぞう|神妙 しんみょう|端数 はしたかず|生命 しょうみょう|発心 ほっしん|依存 いそん|免れる まぬがれる|既存 きぞん|現存 げんぞん げんそん|共存 きょうそん きょうぞん|残存 ざんそん ざんぞん|併存 へいそん へいぞん|生存 せいぞん せいそん|所存 しょぞん|女王 じょうおう|本当 ほんと|面倒 めんど|早急 そうきゅう さっきゅう|重複 ちょうふく じゅうふく|貼付 ちょうふ てんぷ|出生 しゅっしょう しゅっせい|固執 こしつ こしゅう|発足 ほっそく はっそく|世論 よろん せろん|白夜 びゃくや はくや|情緒 じょうちょ じょうしょ|施策 しさく せさく|施工 しこう せこう|研究所 けんきゅうしょ けんきゅうじょ|事務所 じむしょ じむじょ|保健所 ほけんじょ ほけんしょ|刑務所 けいむしょ けいむじょ|日本 にほん にっぽん|明日 あした あす みょうにち|昨日 きのう さくじつ|今日 きょう こんにち|一日 いちにち ついたち いちじつ|今年 ことし こんねん|私 わたし わたくし|家 いえ うち|行く いく ゆく|言う いう ゆう|良い よい いい|寂しい さびしい さみしい|宝物 たからもの ほうもつ|市場 いちば しじょう|工場 こうじょう こうば|色紙 いろがみ しきし|上手 じょうず うわて かみて|下手 へた したて しもて|人気 にんき ひとけ じんき|風車 ふうしゃ かざぐるま|生物 せいぶつ なまもの いきもの|草原 そうげん くさはら|牧場 ぼくじょう まきば|国境 こっきょう くにざかい|年月 ねんげつ としつき|父母 ふぼ ちちはは|梅雨 つゆ ばいう|紅葉 こうよう もみじ|博士 はかせ はくし|最中 さいちゅう さなか もなか|側 がわ かわ そば|頬 ほお ほほ|他 た ほか|何 なに なん|毎月 まいつき まいげつ|毎年 まいとし まいねん|七日 なのか なぬか|建立 こんりゅう けんりつ|大勢 おおぜい たいせい たいぜい|大事 だいじ おおごと|一時 いちじ いっとき ひととき|一目 ひとめ いちもく|一行 いちぎょう いっこう|寒気 かんき さむけ|分別 ふんべつ ぶんべつ|末期 まっき まつご|変化 へんか へんげ|利益 りえき りやく|礼拝 れいはい らいはい|工夫 くふう こうふ|見物 けんぶつ みもの|心中 しんちゅう しんじゅう|後世 こうせい ごせ|遺言 ゆいごん いごん いげん|女性 じょせい にょしょう|人間 にんげん じんかん|平等 びょうどう|十分 じゅうぶん じゅっぷん じっぷん|中立 ちゅうりつ|大会 たいかい|大豆 だいず|作業 さぎょう さくぎょう|作用 さよう|競売 きょうばい けいばい|兄弟 きょうだい けいてい|強力 きょうりょく ごうりき|自然 しぜん じねん|西方 せいほう さいほう|東西 とうざい|気配 けはい|音色 ねいろ おんしょく|初日 しょにち はつひ|足跡 あしあと そくせき|水車 すいしゃ みずぐるま|細目 さいもく ほそめ|故郷 こきょう ふるさと|一昨日 おととい いっさくじつ|明後日 あさって みょうごにち|昨夜 さくや ゆうべ|今夜 こんや|十 じゅう とお|南風 なんぷう みなみかぜ|北風 きたかぜ ほくふう|戸外 こがい|川原 かわら|代替 だいたい だいがえ|続柄 つづきがら ぞくがら|奥義 おうぎ おくぎ|口腔 こうくう こうこう|難しい むずかしい むつかしい|捕らえる とらえる|礼賛 らいさん れいさん|憧憬 しょうけい どうけい|漏洩 ろうえい ろうせつ|消耗 しょうもう しょうこう|攪拌 かくはん|貪欲 どんよく たんよく|稟議 りんぎ ひんぎ|端数 はすう|荷重 かじゅう におも|身代 しんだい みのしろ|大家 おおや たいか たいけ|人力 じんりき じんりょく|人事 じんじ ひとごと|日数 にっすう ひかず|人数 にんずう にんず|名字 みょうじ|分 ぶん ふん|金星 きんせい きんぼし|金色 きんいろ こんじき きんしょく|銀行 ぎんこう|地方 ちほう じかた|生地 きじ せいち|正直 しょうじき|直筆 じきひつ ちょくひつ|大地 だいち|大人 おとな たいじん だいにん|小人 こびと しょうにん しょうじん|入会 にゅうかい|黄金 おうごん こがね|白衣 はくい びゃくえ|作法 さほう さくほう|法律 ほうりつ|定石 じょうせき|不足 ふそく|文書 ぶんしょ もんじょ|文字 もじ もんじ|留守 るす|自重 じちょう じじゅう|重体 じゅうたい|世間 せけん|出納 すいとう|納得 なっとく|反物 たんもの|本望 ほんもう ほんぼう|悪寒 おかん|出端 でばな|相殺 そうさい そうさつ|御用達 ごようたし ごようたつ|重宝 ちょうほう じゅうほう|吹聴 ふいちょう|遊説 ゆうぜい|掲示 けいじ|口伝 くでん|今生 こんじょう|経緯 けいい いきさつ|柔和 にゅうわ|法度 はっと'
+const ALT_READS = '退く しりぞく のく どく ひく|避ける さける よける|脅かす おびやかす おどかす|怒る おこる いかる|開く あく ひらく|抱く だく いだく|温める あたためる ぬくめる|竹林 ちくりん|山道 さんどう やまみち|足音 そくおん|大声 たいせい|春雨 しゅんう はるさめ|海辺 かいへん|親子 しんし|青空 せいくう|夕日 せきじつ|朝日 ちょうじつ|右手 うしゅ|左手 さしゅ|目玉 もくぎょく|川岸 せんがん|谷川 こくせん|夜空 やくう|雪山 せつざん|石橋 せっきょう|星空 せいくう|砂浜 さひん|父親 ふしん|母親 ぼしん|指先 しせん|手首 しゅしゅ|裏口 りこう|出口 しゅっこう|北国 ほっこく きたぐに|南国 なんごく|古里 ふるさと|花火 かか|手紙 しゅし|夏山 かざん|冬山 とうざん|荒波 こうは|横顔 おうがん|黒船 こくせん|毛皮 もうひ|木陰 こかげ|足首 そくしゅ|月日 つきひ がっぴ|身体 からだ しんたい|憧憬の念 どうけいのねん|無頓着 むとんじゃく|分泌 ぶんぴ|執着 しゅうじゃく|唯一 ゆいつ|堪能 かんのう|寄贈 きそう|荘厳 しょうごん|音声 おんじょう|顧客 こかく|図書館 ずしょかん|貪欲 とんよく|登山 とうざん|妄言 ぼうげん|妄想 もうぞう ぼうそう|大衆 だいしゅ|示唆 じさ|頭蓋骨 とうがいこつ|頭痛 とうつう|逐一 ちくいつ|嫡子 てきし|嫡出 てきしゅつ|静寂 じょうじゃく|疫病 やくびょう|自然 しねん|田畑 たばた でんぱた|川沿い かわそい|人形 ひとがた|拍手 かしわで|無事 ぶじ|冥土 めいど|唯一無二 ゆいつむに ゆいいつむじ|貫通 かんつう|音色 おんしょく|文章 もんじょう|不便 ふべん|水仙 すいせん|三階 さんかい さんがい|何階 なんがい なんかい|女人 にょにん|木琴 もっきん|小川 おがわ|一軒 いっけん|西欧 さいおう|内臓 ないぞう|神妙 しんみょう|端数 はしたかず|生命 しょうみょう|発心 ほっしん|依存 いそん|免れる まぬがれる|既存 きぞん|現存 げんぞん げんそん|共存 きょうそん きょうぞん|残存 ざんそん ざんぞん|併存 へいそん へいぞん|生存 せいぞん せいそん|所存 しょぞん|女王 じょうおう|本当 ほんと|面倒 めんど|早急 そうきゅう さっきゅう|重複 ちょうふく じゅうふく|貼付 ちょうふ てんぷ|出生 しゅっしょう しゅっせい|固執 こしつ こしゅう|発足 ほっそく はっそく|世論 よろん せろん|白夜 びゃくや はくや|情緒 じょうちょ じょうしょ|施策 しさく せさく|施工 しこう せこう|研究所 けんきゅうしょ けんきゅうじょ|事務所 じむしょ じむじょ|保健所 ほけんじょ ほけんしょ|刑務所 けいむしょ けいむじょ|日本 にほん にっぽん|明日 あした あす みょうにち|昨日 きのう さくじつ|今日 きょう こんにち|一日 いちにち ついたち いちじつ|今年 ことし こんねん|私 わたし わたくし|家 いえ うち|行く いく ゆく|言う いう ゆう|良い よい いい|寂しい さびしい さみしい|宝物 たからもの ほうもつ|市場 いちば しじょう|工場 こうじょう こうば|色紙 いろがみ しきし|上手 じょうず うわて かみて|下手 へた したて しもて|人気 にんき ひとけ じんき|風車 ふうしゃ かざぐるま|生物 せいぶつ なまもの いきもの|草原 そうげん くさはら|牧場 ぼくじょう まきば|国境 こっきょう くにざかい|年月 ねんげつ としつき|父母 ふぼ ちちはは|梅雨 つゆ ばいう|紅葉 こうよう もみじ|博士 はかせ はくし|最中 さいちゅう さなか もなか|側 がわ かわ そば|頬 ほお ほほ|他 た ほか|何 なに なん|毎月 まいつき まいげつ|毎年 まいとし まいねん|七日 なのか なぬか|建立 こんりゅう けんりつ|大勢 おおぜい たいせい たいぜい|大事 だいじ おおごと|一時 いちじ いっとき ひととき|一目 ひとめ いちもく|一行 いちぎょう いっこう|寒気 かんき さむけ|分別 ふんべつ ぶんべつ|末期 まっき まつご|変化 へんか へんげ|利益 りえき りやく|礼拝 れいはい らいはい|工夫 くふう こうふ|見物 けんぶつ みもの|心中 しんちゅう しんじゅう|後世 こうせい ごせ|遺言 ゆいごん いごん いげん|女性 じょせい にょしょう|人間 にんげん じんかん|平等 びょうどう|十分 じゅうぶん じゅっぷん じっぷん|中立 ちゅうりつ|大会 たいかい|大豆 だいず|作業 さぎょう さくぎょう|作用 さよう|競売 きょうばい けいばい|兄弟 きょうだい けいてい|強力 きょうりょく ごうりき|自然 しぜん じねん|西方 せいほう さいほう|東西 とうざい|気配 けはい|音色 ねいろ おんしょく|初日 しょにち はつひ|足跡 あしあと そくせき|水車 すいしゃ みずぐるま|細目 さいもく ほそめ|故郷 こきょう ふるさと|一昨日 おととい いっさくじつ|明後日 あさって みょうごにち|昨夜 さくや ゆうべ|今夜 こんや|十 じゅう とお|南風 なんぷう みなみかぜ|北風 きたかぜ ほくふう|戸外 こがい|川原 かわら|代替 だいたい だいがえ|続柄 つづきがら ぞくがら|奥義 おうぎ おくぎ|口腔 こうくう こうこう|難しい むずかしい むつかしい|捕らえる とらえる|礼賛 らいさん れいさん|憧憬 しょうけい どうけい|漏洩 ろうえい ろうせつ|消耗 しょうもう しょうこう|攪拌 かくはん|貪欲 どんよく たんよく|稟議 りんぎ ひんぎ|端数 はすう|荷重 かじゅう におも|身代 しんだい みのしろ|大家 おおや たいか たいけ|人力 じんりき じんりょく|人事 じんじ ひとごと|日数 にっすう ひかず|人数 にんずう にんず|名字 みょうじ|分 ぶん ふん|金星 きんせい きんぼし|金色 きんいろ こんじき きんしょく|銀行 ぎんこう|地方 ちほう じかた|生地 きじ せいち|正直 しょうじき|直筆 じきひつ ちょくひつ|大地 だいち|大人 おとな たいじん だいにん|小人 こびと しょうにん しょうじん|入会 にゅうかい|黄金 おうごん こがね|白衣 はくい びゃくえ|作法 さほう さくほう|法律 ほうりつ|定石 じょうせき|不足 ふそく|文書 ぶんしょ もんじょ|文字 もじ もんじ|留守 るす|自重 じちょう じじゅう|重体 じゅうたい|世間 せけん|出納 すいとう|納得 なっとく|反物 たんもの|本望 ほんもう ほんぼう|悪寒 おかん|出端 でばな|相殺 そうさい そうさつ|御用達 ごようたし ごようたつ|重宝 ちょうほう じゅうほう|吹聴 ふいちょう|遊説 ゆうぜい|掲示 けいじ|口伝 くでん|今生 こんじょう|経緯 けいい いきさつ|柔和 にゅうわ|法度 はっと'
 let READS = null
 function readsOf(w) {
   if (!READS) {
     READS = new Map()
     const add = (x, r) => { if (!READS.has(x)) READS.set(x, new Set()); READS.get(x).add(r) }
+    if (typeof WORDS !== 'undefined') for (const w of WORDS) add(w.kanji, w.reading)
     for (const row of ALT_READS.split('|')) { const [x, ...rs] = row.split(' '); rs.forEach(v => add(x, v)) }
     for (const c in KANJI) {
       for (const e of KANJI[c].examples) add(e[0], e[1])
@@ -829,7 +883,7 @@ function questionFromKey(k) {
     else if (mode === 'grammar') { if (!grammarById(k.split(':')[1])) return null; q = makeGrammarQuestion(k) }
     else if (mode === 'talk') { if (!talkScene(k.split(':')[1])) return null; q = makeTalkQuestion(k) }
     else if (mode === 'ono') { if (!onoById(k.split(':')[1])) return null; q = makeOnoQuestion(k) }
-    else { if (!wordById(k.split(':')[0])) return null; q = makeVerbQuestion(k) }
+    else { const id = k.split(':')[0]; if (!wordById(id) && !(id.startsWith('vp_') && pairById(id.slice(3)))) return null; q = makeVerbQuestion(k) }
     q.mode = mode
     return q
   } catch { return null }
