@@ -341,7 +341,8 @@ function newQuiz() {
   if (state.verbQuizLevel !== 'all' && !isOpen('verb', state.verbQuizLevel)) state.verbQuizLevel = 'all'
   if (LEVELS.includes(state.quizLevel) && !isOpen('grammar', state.quizLevel)) state.quizLevel = 'all'
   const wrong = { kanji: progress.wrongKanji, verb: progress.wrong, grammar: progress.wrongGrammar }
-  const list = state.quizMode === 'stage' ? buildStageQuiz(STAGES.find(s => s.id === state.stage), wrong)
+  const list = state.quizMode === 'sound' ? buildSound()
+    : state.quizMode === 'stage' ? stageList(STAGES.find(s => s.id === state.stage), wrong)
     : state.quizMode === 'kanji' ? buildKanjiQuiz(state.quizGrade, progress.wrongKanji)
     : state.quizMode === 'review' ? dueKeys().slice(0, 10).map(questionFromKey).filter(Boolean)
     : state.quizMode === 'mini' ? buildMini(wrong)
@@ -354,6 +355,10 @@ function newQuiz() {
     : state.quizMode === 'grammar' ? buildGrammarQuiz(state.quizLevel, progress.savedGrammar, progress.wrongGrammar)
     : buildVerbQuiz(progress.wrong, state.verbQuizLevel)
   state.quiz = { list, i: 0, picked: null, right: 0, missed: [], combo: 0, best: 0, xp: 0, built: [], fixedSure: 0, qStart: Date.now() }
+}
+function stageList(st, wrong) {
+  const list = buildStageQuiz(st, wrong)
+  return st.boss ? list : orderStage(list, (progress.tries || {})[st.id] || 0)
 }
 // 2분 수업: 쪽지 시험 2문제 + 지금 학기 문제로 5문제. 마지막은 맞혀 본 적 있는 문제로 (끝이 좋으면 기억도 좋게 남는다)
 // 복학(오래 쉬고 돌아옴)이면 쪽지 시험은 1문제, 학기 문제는 바로 앞 학기에서 쉽게
@@ -435,7 +440,7 @@ function quizBusy() {
   const qz = state.quiz
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
-const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini']
+const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound']
 function go(view, fromHistory) {
   if (view !== state.view && quizBusy() && !confirm('퀴즈를 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history.pushState({ v: view }, '')
@@ -557,6 +562,7 @@ function homeView() {
   ${dueN ? reviewCardHTML() : ''}
   ${correctionCardHTML()}
   ${missionsHTML(t, goal)}
+  ${growthHTML(false)}
   ${nextGoal}
   <div class="homegrid">${dueN ? '' : reviewCardHTML()}${mockCardHTML()}</div>
   <div class="panel">
@@ -589,6 +595,8 @@ function meView() {
   </div>
   <div class="panel stampcard"><div class="eyebrow">출석부 <span class="num">· 이번 달 ${s}일</span></div>${cells ? `<div class="stampgrid">${cells}</div>` : ''}
     <div class="hint">카드를 보거나 문제를 풀면 그날 출석 도장이 찍혀요</div></div>
+  ${growthHTML(true)}
+  ${soundScoreHTML()}
   <div class="panel">
     <div class="hd">전체 기록</div>
     ${bar('마스터한 문법 ★', masterCount('g:'), GRAMMAR.length)}
@@ -725,6 +733,7 @@ function kanjiView() {
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
+  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.sound || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
   <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 퀴즈</button></div>
   ${state.kanji && KANJI[state.kanji] ? `<div class="panel" id="kdetail">${kanjiInfo(state.kanji)}</div>` : ''}
@@ -1392,6 +1401,7 @@ function stageDoneView() {
         <div class="stat"><b class="num">${qz.best}</b><small>최고 연속</small></div>
       </div>
     </div>
+    ${grownHTML(qz)}
     ${againHTML(qz)}
     ${qz.levelUp ? `<div class="levelup"><span class="lvbig">진급</span><span>${rankName()}</span></div>` : ''}
     ${diploma}
@@ -1406,11 +1416,12 @@ function stageDoneView() {
 
 // ───── 퀴즈 ─────
 function quizHeader() {
-  if (['review', 'mock', 'fix', 'place', 'mini'].includes(state.quizMode)) {
-    const H = { review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
+  if (['review', 'mock', 'fix', 'place', 'mini', 'sound'].includes(state.quizMode)) {
+    const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
+    const H = { sound: ['pink', '한국 소리로 읽기', SL ? SL.name : '받침 규칙 5개', { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
       fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
-      <button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>
+      ${state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>`}
       <div class="stagename"><small>${H[1]}</small><b>${H[2]}</b></div>
       <span class="stagegoal">${H[3]}</span></div>`
   }
@@ -1460,6 +1471,8 @@ function quizView() {
     <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>문자 10 · 문법 15 · 표현 5, 모두 30문제 · 10분쯤 걸려요</p>
     <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. 독해·청해는 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
+  if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
+  if (state.quizMode === 'sound' && state.soundPhase === 'learn') return quizHeader() + soundLearnView()
   if (!qz.list.length && state.quizMode === 'review') return quizHeader() + `<div class="panel"><div class="gempty">${mascot('cheer')}<p>오늘 복습할 문제가 없어요<br>틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요</p><button class="btn pri" data-go="home">홈으로</button></div></div>`
   if (!qz.list.length) return quizHeader() + `
   <div class="panel"><div class="gempty">${mascot('think')}<p>저장한 문법이 아직 없어요.<br><b>문법</b> 메뉴에서 헷갈리는 문법에 <b>☆ 저장</b>을 눌러 보세요</p>
@@ -1515,7 +1528,7 @@ function quizView() {
     </div>
   </div>`
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
-  const sheet = `<div class="fbslot"><div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div><div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
+  const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot"><div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div><div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
   <div class="panel qcard">
     <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${say}</div></div>
@@ -1528,6 +1541,7 @@ function quizView() {
 function quizDoneView() {
   const qz = state.quiz
   if (qz.place) return placeDoneView(qz)
+  if (state.quizMode === 'sound') return soundDoneView(qz)
   const total = qz.list.length
   const perfect = qz.right === total
   const list = qz.missed.length
@@ -1549,12 +1563,110 @@ function quizDoneView() {
     ${qz.mock ? mockResultHTML(qz.mock) : ''}
     ${qz.newStamp ? `<div class="talkstampwin"><span class="tstamp big" lang="ja">${qz.newStamp.mark}</span><div><b>${qz.newStamp.name} 도장</b><small>장면 도장 ${Object.keys(progress.talkStamps).length} / ${TALK.length}</small></div></div>` : ''}
     ${state.quizMode === 'talk' && state.talkQuiz !== 'all' && !qz.newStamp && !progress.talkStamps[state.talkQuiz] ? `<p class="locknote">10문제 중 8개 이상 맞히면 장면 도장을 받아요</p>` : ''}
+    ${grownHTML(qz)}
     ${againHTML(qz)}
     ${qz.fixedSure ? `<div class="surefixed"><b class="num">${qz.fixedSure}개</b><span>잘못 알던 답을 이번에 고쳤어요</span></div>` : ''}
     ${rewardsHTML(qz)}
     ${list}
     <div class="actions"><button class="btn pri" data-act="restartQuiz">${state.quizMode === 'mini' ? '5문제 더' : '다시 풀기'}</button><button class="btn" data-go="home">처음으로</button></div>
   </div>`
+}
+
+// ───── 한국 소리로 읽기 (받침 규칙) ─────
+// 규칙을 가르치면 느는지는 아직 확인되지 않았다. 그래서 배우기 전과 후에 '처음 보는 낱말'을 6개씩 풀어 비교한다
+const SOUND_TEST = 6
+function soundSeen() { return new Set([...progress.learnedKanji, ...progress.wrongKanji, ...(progress.recentQ || [])]) }
+function buildSound() {
+  const L = soundById(state.soundId)
+  if (!L || !['pre', 'run'].includes(state.soundPhase)) return []
+  const all = progress.sound || (progress.sound = {}), me = all[L.id], known = soundSeen()
+  const skip = new Set([...soundWords()[L.id].rule.filter(x => known.has(x.key)).map(x => x.w), ...((me && me.used) || []), ...soundExamples(L).map(x => x.w)])
+  if (state.soundPhase === 'pre') return soundPick(L, SOUND_TEST, skip).map(it => makeSoundQuestion(L, it, true))
+  const post = soundPick(L, SOUND_TEST, skip)
+  post.forEach(it => skip.add(it.w))
+  const prac = soundPick(L, 6, new Set([...skip].filter(w => !known.has(w) || post.some(p => p.w === w)))).map(it => makeSoundQuestion(L, it, false))
+  // 앞의 셋은 규칙대로, 그다음은 훈독·예외와 섞는다
+  return [...prac.slice(0, 3), ...shuffle([...prac.slice(3), ...soundOdd(L, 2)]), ...post.map(it => makeSoundQuestion(L, it, true))]
+}
+// 배우는 화면의 보기: 쉬운 낱말 넷 (늘 같은 것)
+function soundExamples(L) {
+  const out = [], used = new Set()
+  for (const it of soundWords()[L.id].rule.filter(x => x.g <= 4).sort((a, b) => a.g - b.g)) { const ch = [...it.w][it.t]; if (out.length < 4 && !used.has(ch)) { used.add(ch); out.push(it) } }
+  return out
+}
+function pickQuiet(qz, q, i) {
+  markStudy()
+  todayStats().solved++
+  const ok = q.choices[i].ok
+  qz.quiet = qz.quiet || { n: 0, right: 0, list: [] }
+  qz.quiet.n++; if (ok) qz.quiet.right++
+  qz.quiet.list.push({ q, ok })
+  { const r = (progress.recentQ || []).filter(x => x !== q.key); r.push(q.key); progress.recentQ = r.slice(-400) }
+  SFX.tap()
+  if (state.soundPhase === 'pre' && qz.i === qz.list.length - 1) {
+    progress.sound[state.soundId] = { pre: qz.quiet.right, used: qz.quiet.list.map(x => x.q.word), date: todayStr() }
+    saveProgress()
+    state.soundPhase = 'learn'; newQuiz(); render(); window.scrollTo(0, 0)
+    return
+  }
+  qz.picked = i
+  saveProgress()
+  if (!ACTIONS.nextQ()) render()
+}
+function saveSound(qz) {
+  const me = progress.sound[state.soundId]
+  // 처음 배운 날의 결과만 남긴다 (다시 배워도 덮어쓰지 않는다)
+  if (me && me.post === undefined && qz.quiet) { me.post = qz.quiet.right; me.used = [...me.used, ...qz.quiet.list.map(x => x.q.word)]; me.n = qz.quiet.n }
+}
+function soundRow(L, extra) {
+  const me = (progress.sound || {})[L.id]
+  const sub = !me ? L.to : me.post === undefined ? `${L.to} · 배우는 중` : `${L.to} · 처음 보는 낱말 ${me.pre} → ${me.post} / ${SOUND_TEST}`
+  return `<button class="merow" data-act="soundOpen" data-id="${L.id}"><span><b>${L.name}</b><small>${sub}</small></span><i aria-hidden="true">›</i></button>`
+}
+function soundListView() {
+  return `<div class="panel"><div class="soundhead"><h2>받침을 알면 일본어 소리가 보여요</h2>
+    <p>한국 한자음의 받침은 일본 음독의 끝소리와 이어져요. 처음 보는 낱말도 짐작할 수 있는지 시험해 봐요</p></div>
+    <div class="melist">${SOUND.map(L => soundRow(L)).join('')}</div>
+    <p class="chnote soundnote">수업마다 먼저 6문제를 풀고, 배운 뒤 다른 6문제를 풀어 얼마나 달라졌는지 보여 줘요. ㅂ 받침은 예외가 많아 넣지 않았어요</p></div>`
+}
+const SOUND_TEXT = {
+  n: ['한국어로 ㄴ이나 ㅁ 받침이면 일본어 음독은 ん으로 끝나요.', '두 받침이 일본어에서는 하나로 합쳐졌어요.'],
+  l: ['한국어로 ㄹ 받침이면 일본어 음독은 つ나 ち로 끝나요.', '대부분 つ이고, 吉(きち)·質(しち)처럼 ち로 읽는 글자도 있어요.'],
+  k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き가 많아요.'],
+  ng: ['한국어로 ㅇ 받침이면 일본어 음독은 길게 끌어요.', 'ん이 아니라 う나 い로 끝나요. 강은 かん이 아니라 こう예요.'],
+  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤가 ㅈ·ㅌ·ㄱ으로 시작하면 つ·ち가 っ로 바뀌어요.'],
+}
+function soundLearnView() {
+  const L = soundById(state.soundId), t = SOUND_TEXT[L.id], odd = soundWords()[L.id].odd.filter(x => x.g <= 6).slice(0, 3)
+  const rows = soundExamples(L).map(it => `<div class="sndrow"><span lang="ja"><ruby>${it.w}<rt>${it.r}</rt></ruby></span><span>${koWord(it.h)}</span><span class="sndwhy">${soundWhy(L, it).replace(/([ぁ-ゖ]+)/g, '<span lang="ja">$1</span>')}</span></div>`).join('')
+  return `<div class="panel"><div class="soundhead"><h2>${L.name} → <span lang="ja">${L.to}</span></h2><p>${t.map(x => x.replace(/([ぁ-ゖ一-龥]+)/g, '<span lang="ja">$1</span>')).join('<br>')}</p></div>
+    <div class="sndlist">${rows}</div>
+    ${odd.length ? `<p class="chnote soundnote">벗어나는 낱말 · ${odd.map(x => `<span lang="ja"><ruby>${x.w}<rt>${x.r}</rt></ruby></span> ${x.m}`).join(' · ')}</p>` : ''}
+    <p class="chnote soundnote">훈독으로 읽는 낱말에는 이 규칙이 통하지 않아요. 연습에 함께 나와요</p>
+    <div class="actions"><button class="btn pri" data-act="soundRun">연습하고 확인하기</button></div></div>`
+}
+function soundDoneView(qz) {
+  const L = soundById(state.soundId), me = progress.sound[L.id], z = qz.quiet || { n: 0, right: 0, list: [] }
+  const prac = qz.list.filter(q => !q.quiet).length
+  const first = me && me.post === z.right
+  const line = !me ? '' : z.right > me.pre ? '처음 보는 낱말을 더 많이 읽었어요' : z.right === me.pre ? '이번에는 비슷했어요' : '이번에는 줄었어요. 낱말이 6개뿐이라 운도 커요'
+  return `<div class="panel"><div class="placedone">${mascot(z.right > me.pre ? 'cheer' : 'mascot')}
+      <small>${L.name} · 처음 보는 낱말</small>
+      <div class="sndscore"><div><b class="num">${me.pre}</b><small>배우기 전 / ${SOUND_TEST}</small></div><i aria-hidden="true">→</i><div><b class="num">${z.right}</b><small>배운 뒤 / ${z.n}</small></div></div>
+      <p>${line}<br>연습은 ${prac}문제 중 ${qz.right}개를 맞혔어요</p>
+      <button class="btn pri" data-act="soundList">다른 받침 배우기</button>
+      <button class="btn" data-go="home">홈으로</button></div>
+    ${againHTML(qz)}${rewardsHTML(qz)}
+    <div class="row">확인 문제의 답이에요</div>
+    ${z.list.map(x => `<div class="row wrongrow">${x.q.review}<span class="dim">${x.ok ? '맞음' : '틀림'} · ${x.q.right}</span></div>`).join('')}</div>`
+}
+// 나의 기록: 수업을 모두 더한 결과 (규칙이 정말 도움이 됐는지)
+function soundScoreHTML() {
+  const a = Object.values(progress.sound || {}).filter(x => x.post !== undefined)
+  if (!a.length) return ''
+  const n = a.length * SOUND_TEST, pre = a.reduce((t, x) => t + x.pre, 0), post = a.reduce((t, x) => t + x.post, 0)
+  return `<div class="panel growcard"><div class="eyebrow">한국 소리로 읽기 <span class="num">· ${a.length} / ${SOUND.length}</span></div>
+    <p class="growline">처음 보는 낱말 ${n}개 중 배우기 전 <b class="num">${pre}</b>개, 배운 뒤 <b class="num">${post}</b>개</p></div>`
 }
 
 // ───── 다시 풀기: 틀린 문제를 그 수업 안에서 한 번 더 ─────
@@ -1605,6 +1717,26 @@ function showFeedback() {
   const real = document.querySelector('.fbreal')
   if (real) { const over = real.getBoundingClientRect().bottom + 12 - innerHeight; if (over > 0) window.scrollBy({ top: over, behavior: 'smooth' }) }
 }
+// 틀렸던 문제의 기록 { d: 마지막으로 틀린 날, f: 이제 맞히는지, on: 맞힌 날 }. 처음에는 쪽지 시험 기록에서 옮겨 온다
+function histOf() {
+  if (!progress.hist) {
+    progress.hist = {}
+    for (const [k, r] of Object.entries(progress.review || {})) if (r.step > 0 || r.fixed) progress.hist[k] = { d: '', f: 1, on: '' }; else if (!r.unsure) progress.hist[k] = { d: '', f: 0 }
+  }
+  return progress.hist
+}
+function growth() { const a = Object.values(histOf()); return { total: a.length, fixed: a.filter(x => x.f).length } }
+function growthHTML(full) {
+  const g = growth()
+  if (g.total < 5) return ''
+  const ex = !full ? '' : Object.entries(histOf()).filter(([, v]) => v.f && v.on).sort((a, b) => b[1].on.localeCompare(a[1].on)).slice(0, 5)
+    .map(([k]) => questionFromKey(k)).filter(Boolean).map(q => `<div class="row wrongrow">${q.review}</div>`).join('')
+  return `<div class="panel growcard"><div class="eyebrow">고친 답</div>
+    <p class="growline">틀렸던 <b class="num">${g.total}</b>문제 중 <b class="num">${g.fixed}</b>문제를 이제 맞혀요</p>
+    <div class="bar"><i style="width:${g.fixed / g.total * 100}%"></i></div>
+    ${ex ? `<div class="growex"><small>최근에 고친 답</small>${ex}</div>` : ''}</div>`
+}
+function grownHTML(qz) { return qz.grown ? `<div class="surefixed"><b class="num">${qz.grown}개</b><span>전에 틀렸던 문제를 이번에 맞혔어요</span></div>` : '' }
 // 평소 속도: 문제 종류(한자 읽기, 빈칸…)마다 최근 30번의 시간을 기억해, 그 가운데 값보다 빠르면 망설임 없이 고른 것으로 본다
 function kindOf(key) { const p = String(key).split(':')[0]; return /^(r|m|hk|nm|nw|g[acfj]|t[wm]|o[mwf])$/.test(p) ? p : 'v' }
 function isFast(key, ms) {
@@ -1623,6 +1755,7 @@ function pick(i) {
     qz.picked = i
     return pickAgain(qz, qz.list[qz.i], i, bx, by)
   }
+  if (qz.list[qz.i].quiet) return pickQuiet(qz, qz.list[qz.i], i)
   todayStats().solved++
   { const k = qz.list[qz.i].key; if (k) { const r = (progress.recentQ || []).filter(x => x !== k); r.push(k); progress.recentQ = r.slice(-400) } }
   const btn = document.querySelector(`[data-pick="${i}"]`)
@@ -1648,6 +1781,10 @@ function pick(i) {
     const r = { ...old, step: old.step + 1, fixed: !!old.sure }
     if (r.step >= REVIEW_GAPS.length) delete rv[q.key]; else rv[q.key] = { ...r, due: todayStr(REVIEW_GAPS[r.step]) }
   }
+  // 고친 답: 틀렸던 문제를 다른 날 다시 맞히면 '이제 맞히는 문제'가 된다 (같은 날 다시 푼 것은 세지 않는다)
+  const H = histOf()
+  if (!ok) { H[q.key] = { d: todayStr(), f: 0 }; const ks = Object.keys(H); if (ks.length > 1500) delete H[ks[0]] }
+  else if (H[q.key] && !H[q.key].f && H[q.key].d < todayStr()) { H[q.key] = { d: H[q.key].d, f: 1, on: todayStr() }; qz.grown = (qz.grown || 0) + 1 }
   // 마스터 별: 같은 문법·한자·문장을 3번 연속 맞히면 금별
   const mi = masterItem(q.key), ms = progress.master || (progress.master = {})
   qz.justMastered = false
@@ -1744,7 +1881,8 @@ const ACTIONS = {
       let bonus = 0
       if (state.quizMode === 'stage') {
         // 별: 다 맞히면 3개, 하나 틀리면 2개, 80% 이상이면 1개(통과)
-        const total = qz.list.length
+        const total = qz.list.length, tr = progress.tries || (progress.tries = {})
+        tr[state.stage] = (tr[state.stage] || 0) + 1
         qz.stars = qz.right === total ? 3 : qz.right >= total - 1 ? 2 : qz.right >= Math.ceil(total * PASS / 10) ? 1 : 0
         const st = STAGES.find(s => s.id === state.stage)
         const firstClear = qz.stars > 0 && !stageCleared(st.id)
@@ -1759,6 +1897,7 @@ const ACTIONS = {
       if (state.quizMode === 'talk' && state.talkQuiz !== 'all' && qz.right >= Math.ceil(qz.list.length * 0.8) && !progress.talkStamps[state.talkQuiz]) {
         progress.talkStamps[state.talkQuiz] = todayStr(); qz.newStamp = talkScene(state.talkQuiz); bonus += 30
       }
+      if (state.quizMode === 'sound') saveSound(qz)
       if (state.quizMode === 'review') todayStats().reviews++
       if (state.quizMode === 'place') qz.place = applyPlacement(qz)
       if (state.quizMode === 'mock') {
@@ -1788,7 +1927,7 @@ const ACTIONS = {
     if (!q || qz.picked === null || qz.again) return true
     const rv = progress.review || (progress.review = {})
     if (qz.unsure) { if (qz.undo) rv[q.key] = qz.undo; else delete rv[q.key]; qz.undo = null }
-    else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1) } }
+    else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1), unsure: true } }
     qz.unsure = !qz.unsure
     saveProgress(); SFX.tap()
   },
@@ -1825,6 +1964,16 @@ const ACTIONS = {
     state.catHopTimer = setTimeout(() => { state.catHop = false; if (state.view === 'home') render() }, 1400)
     return true
   },
+  startSound() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'sound'; state.soundId = null; state.soundPhase = 'list'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
+  soundList() { state.soundId = null; state.soundPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
+  soundExit() { go('kanji'); return true },
+  soundOpen(btn) {
+    state.soundId = btn.dataset.id
+    const p = (progress.sound || {})[state.soundId]
+    state.soundPhase = p ? 'learn' : 'pre'
+    newQuiz(); window.scrollTo(0, 0)
+  },
+  soundRun() { state.soundPhase = 'run'; newQuiz(); window.scrollTo(0, 0) },
   startMini(btn) { state.miniBack = !!(btn && btn.dataset.back); history.pushState({ v: 'quiz' }, ''); state.quizMode = 'mini'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startReview() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'review'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startMock(btn) { if (!isOpen('grammar', btn.dataset.level)) return true; history.pushState({ v: 'quiz' }, ''); state.mockLevel = btn.dataset.level; state.mockIntro = true; state.quizMode = 'mock'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },

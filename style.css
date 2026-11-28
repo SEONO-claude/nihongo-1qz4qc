@@ -1058,3 +1058,25 @@ span.gmark.g2 { color: var(--sun-ink); border-color: var(--sun-ink); }
 .fbslot .feedback { padding-top: 8px; padding-bottom: 8px; }
 .fbslot .ftext { line-height: 1.45; }
 .fbslot .unsure { margin: -4px 0 -10px; }
+
+/* 고친 답 · 한국 소리로 읽기 */
+.growcard { padding: 16px 18px; }
+.growline { margin: 4px 0 10px; font-size: 16px; line-height: 1.5; word-break: keep-all; }
+.growline b { font-family: var(--round); font-size: 20px; font-weight: 400; color: var(--pri-ink); }
+.growex { margin: 12px -18px -16px; }
+.growex > small { display: block; padding: 0 18px 4px; font-size: 13px; color: var(--ink-2); }
+.soundhead { padding: 18px 20px 6px; }
+.soundhead h2 { margin: 0 0 6px; font-family: var(--round); font-size: 21px; font-weight: 400; word-break: keep-all; }
+.soundhead p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink-2); word-break: keep-all; }
+.soundnote { padding: 8px 20px 4px; margin: 0; }
+.sndlist { margin: 10px 20px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sndrow { display: grid; grid-template-columns: 1fr 1fr 1.6fr; align-items: center; gap: 8px; min-height: 56px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 15px; }
+.sndrow:first-child { border-top: 0; }
+.sndrow > span:first-child { font-size: 20px; }
+.sndwhy { color: var(--pri-ink); font-size: 14px; }
+.sndscore { display: flex; align-items: center; justify-content: center; gap: 20px; margin: 10px 0; }
+.sndscore > div { display: flex; flex-direction: column; align-items: center; }
+.sndscore b { font-family: var(--round); font-size: 44px; font-weight: 400; line-height: 1.1; color: var(--pri-ink); }
+.sndscore i { font-style: normal; font-size: 24px; color: var(--ink-3); }
+.quietnote { margin: 8px 0 16px; text-align: center; font-size: 14px; color: var(--ink-2); }
+.stamp, .row .num.key { color: var(--red-ink); }

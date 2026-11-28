@@ -725,3 +725,134 @@ function buildMock(level) {
   ]
   return qs
 }
+
+// ───── 한국 소리로 읽기: 한국 한자음의 받침으로 일본 음독의 끝소리를 짐작한다 ─────
+const SOUND = [
+  { id: 'n', f: ['ㄴ', 'ㅁ'], name: 'ㄴ · ㅁ 받침', to: 'ん', end: /ん$/ },
+  { id: 'l', f: ['ㄹ'], name: 'ㄹ 받침', to: 'つ · ち', end: /[つち]$/ },
+  { id: 'k', f: ['ㄱ'], name: 'ㄱ 받침', to: 'く · き', end: /[くき]$/ },
+  { id: 'ng', f: ['ㅇ'], name: 'ㅇ 받침', to: '길게 (う · い)', end: /(う|[えけせてねへめれげぜでべ]い)$/ },
+  { id: 'tt', f: [], name: '두 글자의 っ', to: 'っ' },
+]
+const FINALS = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ']
+const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+function koSound(c) { const m = KANJI[c] && KANJI[c].meaning.split(/[,·\/]/)[0].trim(); const h = m ? m[m.length - 1] : ''; return /[가-힣]/.test(h) ? h : '' }
+function koFinal(h) { return FINALS[(h.charCodeAt(0) - 0xac00) % 28] || '' }
+function koInitial(h) { return INITIALS[Math.floor((h.charCodeAt(0) - 0xac00) / 588)] }
+// 두 글자 낱말이 두 음독을 그대로 이은 것인지 (학교처럼 소리가 바뀌는 말은 っ 수업에서만)
+function onParts(w, r) {
+  const [a, b] = [...w], A = KANJI[a].on.map(hira), B = KANJI[b].on.map(hira)
+  for (const x of A) for (const y of B) if (x + y === r) return [x, y]
+  return null
+}
+let SOUND_WORDS = null
+function soundWords() {
+  if (SOUND_WORDS) return SOUND_WORDS
+  const out = {}, seen = new Set()
+  for (const L of SOUND) out[L.id] = { rule: [], odd: [] }
+  for (const c in KANJI) KANJI[c].examples.forEach(([w, r, m], i) => {
+    const a = [...w], g = Math.max(...a.map(x => KANJI[x] ? KANJI[x].grade : 99))
+    if (seen.has(w) || g > 9) return
+    seen.add(w)
+    const it = { w, r, m, g, key: `r:${c}:${i}` }
+    if (a.length !== 2) return
+    const h = a.map(koSound), p = onParts(w, r)
+    if (h.some(x => !x) || readsOf(w).size > 1) return
+    // 不(불·부)처럼 한국 소리가 둘인 글자와, 이미 아는 숫자 낱말은 뺀다
+    if (a.some(x => '不北一二三四五六七八九十百千万楽易切復殺率度悪説更画便省降塞暴識宿洞拓沈索参車茶糖宅数則刺布丹什拾契帖推狀状葉辰差衰食見貝炙覆'.includes(x))) return
+    // 뜻풀이가 두 글자 한자어인데 한 글자만 소리가 다르면 (音楽 음락 ↔ 음악) 한국 소리를 잘못 안 것이다
+    const k = koWord(h), ms = m.split(/[,·(]/).map(x => x.trim()).filter(x => /^[가-힣]{2}$/.test(x))
+    if (ms.length && !ms.includes(k) && ms.some(x => (x[0] === k[0]) !== (x[1] === k[1]))) return
+    if (p) for (const L of SOUND) for (const t of [0, 1]) {
+      if (!L.f.includes(koFinal(h[t]))) continue
+      ;(L.end.test(p[t]) ? out[L.id].rule : out[L.id].odd).push({ ...it, t, p, h })
+    }
+    const f = koFinal(h[0]), n = koInitial(h[1])
+    if ((f === 'ㄱ' && n === 'ㄱ') || (f === 'ㄹ' && 'ㅈㅌㄱ'.includes(n))) {
+      const on = KANJI[a[0]].on.map(hira).find(x => x.length > 1 && r.startsWith(x.slice(0, -1) + 'っ'))
+      if (on) { const rest = r.slice(on.length); out.tt.rule.push({ ...it, t: 0, p: [on, rest], h }) }
+      else if (p) out.tt.odd.push({ ...it, t: 0, p, h })
+    }
+  })
+  return (SOUND_WORDS = out)
+}
+// 일본어에 실제로 있는 음독 소리 (じょうけむ처럼 없는 소리를 보기에 넣지 않으려고)
+let ON_SOUNDS = null
+function onSounds() { return ON_SOUNDS || (ON_SOUNDS = new Set(Object.values(KANJI).flatMap(k => k.on.map(hira)))) }
+// 한국인이 헷갈리기 쉬운 끝소리부터
+const SOUND_ENDS = { n: ['う', 'つ', '', 'い', 'く', 'ち', 'き'], l: ['く', 'ん', '', 'う', 'い', 'き'], k: ['つ', 'う', 'ん', '', 'い', 'ち'], ng: ['ん', '', 'く', 'つ', 'い', 'う', 'き'], p: ['つ', '', 'ん', 'く', 'い'] }
+// 보기 4개: 정답과, 그 글자의 끝소리만 다른 실제 음독 3개
+function soundChoices(L, it) {
+  const all = [...it.w].map(c => KANJI[c].on.map(hira)), real = new Set([...readsOf(it.w)])
+  for (const x of all[0]) for (const y of all[1]) if (L.id !== 'tt') real.add(x + y)
+  const bad = []
+  const add = x => { if (x !== it.r && !real.has(x) && !bad.includes(x)) bad.push(x) }
+  if (L.id === 'tt') {
+    const [on, rest] = it.p, s = on.slice(0, -1)
+    add(on + rest)
+    if (onSounds().has(s)) add(s + rest)
+    for (const e of ['ん', 'う', 'つ', 'く', 'ち', 'い']) if (onSounds().has(s + e) && s + e !== on) add(s + e + rest)
+  } else {
+    const own = it.p[it.t], head = own.slice(0, -1)
+    const put = e => { if (head && onSounds().has(head + e) && head + e !== own) { const q = it.p.slice(); q[it.t] = head + e; add(q.join('')) } }
+    for (const e of SOUND_ENDS[L.id]) put(e)
+  }
+  return bad.length >= 3 ? bad.slice(0, 3) : null
+}
+// 두음법칙: 낱말 첫소리의 ㄹ·ㄴ (력사 → 역사)
+function koWord(h) {
+  const code = h[0].charCodeAt(0) - 0xac00, ini = Math.floor(code / 588), v = Math.floor((code % 588) / 28), y = [2, 3, 6, 7, 12, 17, 20].includes(v)
+  const to = ini === 5 ? (y ? 11 : 2) : ini === 2 && y ? 11 : ini
+  return String.fromCharCode(0xac00 + to * 588 + code % 588) + h[1]
+}
+function soundWhy(L, it) {
+  const c = [...it.w][it.t]
+  return L.id === 'tt' ? `${[...it.w][0]} ${it.h[0]} + ${[...it.w][1]} ${it.h[1]}: ${it.p[0].slice(-1)} → っ` : `${c} ${it.h[it.t]}(${koFinal(it.h[it.t])}) → ${it.p[it.t]}`
+}
+function makeSoundQuestion(L, it, quiet) {
+  const bad = soundChoices(L, it)
+  if (!bad) return null
+  return { key: it.key, mode: 'kanji', quiet, word: it.w,
+    head: wordCells(it.w), prompt: `읽는 법은 <span class="dim">· ${it.m === koWord(it.h) ? it.m : `${it.m} (${koWord(it.h)})`}</span>`,
+    choices: shuffle([it.r, ...bad].map(x => ({ html: x, ok: x === it.r }))),
+    right: soundWhy(L, it), wrong: `${it.w} = ${it.r} · ${soundWhy(L, it)}`,
+    review: `<span class="jp" lang="ja"><ruby>${it.w}<rt>${it.r}</rt></ruby></span><span class="dim">${it.m}</span>` }
+}
+
+function soundById(id) { return SOUND.find(x => x.id === id) }
+// 쉬운 학년부터, 아직 풀어 보지 않은 낱말로 n개. 같은 한자가 겹치지 않게
+function soundPick(L, n, skip) {
+  const ok = shuffle(soundWords()[L.id].rule.filter(it => !skip.has(it.w) && soundChoices(L, it)))
+  const easy = [...ok.filter(x => x.g <= 6), ...ok.filter(x => x.g > 6)], out = [], used = new Set()
+  for (const it of easy) { const c = [...it.w][it.t]; if (out.length < n && !used.has(c) && !used.has(it.w)) { out.push(it); used.add(c); used.add(it.w) } }
+  for (const it of easy) if (out.length < n && !used.has(it.w)) { out.push(it); used.add(it.w) }
+  return out
+}
+// 규칙이 통하지 않는 문제: 훈독 낱말과 예외. 규칙을 아무 데나 쓰지 않게 처음부터 섞는다
+function soundOdd(L, n) {
+  const chars = new Set(soundWords()[L.id].rule.filter(x => x.g <= 6).map(x => [...x.w][x.t]))
+  const kun = []
+  for (const c of chars) KANJI[c].examples.forEach(([w, r], i) => {
+    const base = KANJI[c].kun.map(k => k.split(/[(.（]/)[0])
+    if (base.some(b => b && r.startsWith(b)) && (w === c || /^.[ぁ-ゖ]+$/.test(w)) && !KANJI[c].on.map(hira).includes(r)) kun.push({ key: `r:${c}:${i}`, note: '훈독이라 이 규칙이 통하지 않아요' })
+  })
+  const odd = soundWords()[L.id].odd.filter(x => x.g <= 6).map(x => ({ key: x.key, note: '규칙에서 벗어난 낱말이에요' }))
+  return [...shuffle(odd).slice(0, 1), ...shuffle(kun)].slice(0, n).map(x => {
+    const [, c] = x.key.split(':'), q = makeReadQuestion(x.key, kanjiPool(KANJI[c].grade))
+    q.mode = 'kanji'; q.right = x.note; q.wrong = `${q.wrong.split(' · ')[0]} · ${x.note}`
+    return q
+  })
+}
+
+// ───── 점점 섞기: 처음 푸는 학기는 같은 종류끼리, 다음부터 점점 섞는다 ─────
+// 문법은 처음부터 섞는 쪽이 오래 남아 늘 섞어 둔다. 졸업 시험도 늘 섞는다
+function orderStage(list, tries) {
+  if (tries >= 2) return list
+  const kind = q => /^(r|m|hk):/.test(q.key) ? 0 : /^n[mw]:/.test(q.key) ? 1 : q.mode === 'verb' ? 2 : 3
+  const fin = q => /^[rm]:/.test(q.key) ? koFinal(koSound(q.key.split(':')[1]) || '가') : ''
+  const block = list.map((q, i) => ({ q, i })).sort((a, b) => kind(a.q) - kind(b.q) || (kind(a.q) === 0 ? fin(a.q).localeCompare(fin(b.q)) : 0) || a.i - b.i).map(x => x.q)
+  if (tries === 0) return block
+  const half = Math.ceil(list.length / 2)
+  const head = shuffle(list).slice(0, half)
+  return [...block.filter(q => head.includes(q)), ...shuffle(list.filter(q => !head.includes(q)))]
+}
