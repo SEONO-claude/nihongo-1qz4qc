@@ -272,12 +272,14 @@ function makeReadQuestion(key, pool) {
   const lower = Object.keys(KANJI).filter(x => KANJI[x].grade <= k.grade)
   let others = readPool(pool, 1)
   if (others.length < 12) others = [...others, ...readPool(lower, 1)]
-  if (new Set(others).size < 3) others = [...others, ...readPool(Object.keys(KANJI), 2), ...stemMisses(w, r, fair)]
+  if (new Set(others).size < 3) others = [...others, ...readPool(Object.keys(KANJI), 2)]
   const misses = shuffle(nearMisses(r).filter(fair))
   const picks = new Set([r])
-  if (misses[0]) picks.add(misses[0])
-  for (const x of others) { if (picks.size >= 4) break; picks.add(x) }
-  for (const x of misses) { if (picks.size >= 4) break; picks.add(x) }
+  // 모양이 전혀 다른 읽기(今日에 りか)는 바로 지워지므로, 헷갈리는 꼴 둘과 소리가 가까운 읽기로 채운다
+  for (const x of misses.slice(0, 2)) picks.add(x)
+  const near = [...new Set(others)].map(x => [x, soundLike(x, r)]).sort((a, b) => b[1] - a[1])
+  for (const [x] of shuffle(near.filter(x => x[1] >= 2).slice(0, 6))) { if (picks.size >= 4) break; picks.add(x) }
+  for (const x of [...misses, ...near.filter(y => y[1] >= 2).map(y => y[0]), ...stemMisses(w, r, fair), ...near.map(y => y[0])]) { if (picks.size >= 4) break; picks.add(x) }
   return {
     key,
     head: wordCells(w),
@@ -584,7 +586,7 @@ function makeTalkQuestion(key) {
   if (type === 'tw') {
     if (!tq.tw) return null
     return { key, mode: 'talk', review, right, wrong,
-      head: `<div class="gq ko">${l.when}</div>`, prompt: `이럴 때 뭐라고 할까요${tag}`,
+      head: `<div class="gq ko">${l.when.replace(/ (때|것)$/, '\u00a0$1')}</div>`, prompt: `이럴 때 뭐라고 할까요${tag}`,
       choices: shuffle([l.jp, ...tq.tw].map(x => ({ html: furi(x), ok: x === l.jp }))) }
   }
   if (type === 'tm') {

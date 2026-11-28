@@ -498,7 +498,7 @@ function phraseChunks(html) {
     if (isTag(a)) { wait.push(a); continue }
     const nx = after(i), k = (a === 'お' || a === 'ご') && 'K'.includes(phraseKind(nx || ' ')) ? 'O' : phraseKind(a)
     const brk = n && prev !== 'O' && (
-      (k === 'B' || k === 'O') || (prev === 'P' && k !== 'P') || (prev === 'S' && k !== 'S')
+      (k === 'B' && !atoms.slice(i + 1).every(x => isTag(x) || phraseKind(x) === 'P')) || (k === 'O') || (prev === 'P' && k !== 'P') || (prev === 'S' && k !== 'S')
       || (k === 'K' && 'HBT'.includes(prev)) || (k === 'T' && 'HBK'.includes(prev))
       || (k === 'N' && 'HB'.includes(prev)) || (prev === 'W' && k !== 'P' && !/^[、も]/.test(a)))
     if (brk) cut()
@@ -512,9 +512,13 @@ function phraseChunks(html) {
 }
 function wrapPhrases(root) {
   for (const el of root.querySelectorAll('[lang="ja"]')) {
-    if (el.closest('.masu-row, .opool, .oline, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, svg, br')) continue
-    const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
-    if (n >= 7) el.innerHTML = phraseChunks(el.innerHTML)
+    if (el.closest('.masu-row, .opool, .oline, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
+    const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'svg' ? 0 : x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
+    if (n < 7) continue
+    const marks = [...el.querySelectorAll(':scope > svg')]   // 정답 동그라미는 떼었다가 다시 붙인다
+    marks.forEach(m => m.remove())
+    el.innerHTML = phraseChunks(el.innerHTML)
+    el.append(...marks)
   }
 }
 
@@ -525,6 +529,7 @@ function render() {
   app.dataset.view = state.view
   app.innerHTML = VIEWS[state.view]()
   wrapPhrases(app)
+  fitQuestion()
   // 한 번만 보여 줄 움직임은 그린 뒤 끈다
   if (state.view === 'home' && state.stampedNow) { state.stampedNow = false; setTimeout(SFX.stamp, 400) }
   state.slide = null
@@ -908,7 +913,7 @@ function cardsView() {
     ? `<p class="locknote">${LOCK}다음 카드 ${lockedN}장은 ${type === 'verb' ? unlockHint('verb', Object.keys(UNLOCK_AT.verb).find(l => !isOpen('verb', l))) : unlockHint('kanji', [10, 11, 12].find(g => !isOpen('kanji', g)))}</p>` : ''
   const sub = type === 'verb' ? `${VERB_LEVELS[verbLevel(w)]} 동사 · ${GROUP_LABEL[w.group]}` : type === 'adj' ? ADJ_LABEL[w.type] : type === 'high' ? `고등 ${w.cat}` : type === 'ono' ? `${w.cat}${w.ko ? ' · ' + w.ko : ''}` : w.cat
   const hasKanji = w.ruby.some(p => p[1] && [...p[0]].some(ch => KANJI[ch]))
-  const hint = [w.note ? w.note.replace(/\.$/, '') : '', hasKanji ? '한자를 누르면 음독과 훈독이 나와요' : ''].filter(Boolean).join(' · ')
+  const hint = [w.note ? w.note.replace(/\.$/, '') : '', hasKanji ? '한자를 누르면 음독과 훈독이 나와요' : ''].filter(Boolean).join('<br>')
   return `
   ${wordSeg('cards')}
   <div class="tabs cardtabs">${tabs}</div>
@@ -990,7 +995,7 @@ function conjOneView() {
     const c = conjugate(w, f)
     const i = FORMS.indexOf(f)
     const ko = f === 'present' ? `${w.ko[0]} / ${w.fut}` : w.ko[i]
-    return `<td><span class="jp" lang="ja">${rubyHTML(c.pairs)}</span><span class="ko">${ko}</span></td>`
+    return `<td><span class="jp" lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></span><span class="ko">${ko}</span></td>`
   }
   const now = conjugate(w, 'present')
   const options = verbOptions(state.verb)
@@ -1531,7 +1536,7 @@ function quizTop(qz) {
 function quizView() {
   const qz = state.quiz
   if (state.quizMode === 'mock' && state.mockIntro) return quizHeader() + `<div class="panel mockintro">
-    <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>문자 10 · 문법 15 · 표현 5, 모두 30문제 · 10분쯤 걸려요</p>
+    <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>문자 10 · 문법 15 · 표현 5, 모두 30문제<br>10분쯤 걸려요</p>
     <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. 독해·청해는 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
@@ -1547,8 +1552,8 @@ function quizView() {
   const plen = c => [...c.html.replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '')].length
   const maxLen = Math.max(...q.choices.map(plen))
   const isKo = q.choices.some(c => c.ko)
-  const oneCol = isKo ? maxLen > 12 : maxLen > 8
-  const fsAll = oneCol ? (isKo ? 16 : 18) : Math.max(15, Math.min(20, Math.floor((isKo ? 160 : 148) / Math.max(maxLen, 1))))
+  const oneCol = isKo ? maxLen > 12 : maxLen > 7
+  const fsAll = oneCol ? (isKo ? 16 : 18) : Math.max(15, Math.min(20, Math.floor((isKo ? 160 : 128) / Math.max(maxLen, 1))))
   const buttons = q.choices.map((c, i) => {
     let cls = 'choice'
     if (answered && c.ok) cls += ' ok'
@@ -1573,7 +1578,7 @@ function quizView() {
   const hintM = String(q.prompt || '').match(/<span class="dim">·\s*([\s\S]*?)<\/span>/)
   const hint = hintM ? hintM[1] : ''
   const promptMain = hintM ? q.prompt.replace(hintM[0], '').replace(/\s+(?=<span class="gqlv">)/, ' ') : q.prompt
-  const say = !answered ? promptMain : qz.say
+  const say = qz.say
   const last = qz.i === qz.list.length - 1
   const willAgain = !qz.again && !NO_AGAIN.includes(state.quizMode) && (qz.missed.length > 0)
   // 알림 칸: 맞혔을 때·틀렸을 때 설명 중 긴 쪽 크기로 자리를 미리 잡아 둔다.
@@ -1586,15 +1591,15 @@ function quizView() {
   const fb = (good, real) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 마스터</span>' : ''}</b><span>${good ? (q.right || '') : q.wrong}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 마스터</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~2060')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot"><div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div><div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
-  <div class="panel qcard">
-    <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${say}</div></div>
+  <div class="panel qcard${qz.tightAt === qz.i ? ' tight' : ''}">
+    <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${answered ? `<span class="bghost" aria-hidden="true">${promptMain}</span><span>${say}</span>` : `<span>${promptMain}</span>`}</div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${body}
     ${sheet}
@@ -1697,7 +1702,7 @@ const SOUND_TEXT = {
   l: ['한국어로 ㄹ 받침이면 일본어 음독은 つ나 ち로 끝나요.', '대부분 つ이고, 吉(きち)·質(しち)처럼 ち로 읽는 글자도 있어요.'],
   k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き가 많아요.'],
   ng: ['한국어로 ㅇ 받침이면 일본어 음독은 길게 끌어요.', 'ん이 아니라 う나 い로 끝나요. 강은 かん이 아니라 こう예요.'],
-  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤가 ㅈ·ㅌ·ㄱ으로 시작하면 つ·ち가 っ로 바뀌어요.'],
+  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤가 ㅈ·ㅌ·ㄱ으로 시작하면 <span class="nw">つ·ち가</span> っ로 바뀌어요.'],
 }
 function soundLearnView() {
   const L = soundById(state.soundId), t = SOUND_TEXT[L.id], odd = soundWords()[L.id].odd.filter(x => x.g <= 6).slice(0, 3)
@@ -1774,11 +1779,18 @@ function againHTML(qz) {
   return `<div class="surefixed"><b class="num">${qz.againRight} / ${qz.againTotal}</b><span>${qz.againRight ? '틀린 문제를 바로 다시 맞혔어요' : '다시 푼 문제예요. 내일 또 만나요'}</span></div>`
 }
 // 설명이 화면 밖에 있으면(보기가 긴 문제) 그때만 설명까지 내려 준다
+// 해설 자리까지 한 화면에 안 들어가는 문제는 여백을 줄인다. 답하기 전에 정하고 답한 뒤에도 그대로 둔다
+function fitQuestion() {
+  const card = document.querySelector('body.quizzing .qcard'), qz = state.quiz
+  if (!card || !qz || qz.picked !== null || qz.tightAt === qz.i) return
+  if (card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight) { qz.tightAt = qz.i; card.classList.add('tight') }
+}
 function showFeedback() {
   const next = document.getElementById('nextbtn')
   if (next) next.focus({ preventScroll: true })
   const real = document.querySelector('.fbreal')
-  if (real) { const over = real.getBoundingClientRect().bottom + 12 - innerHeight; if (over > 0) window.scrollBy({ top: over, behavior: 'smooth' }) }
+  if (real) { const over = real.getBoundingClientRect().bottom + 12 - innerHeight; const q = document.querySelector('.qcard > .q'), room = q ? q.getBoundingClientRect().top - 8 : over
+    const top = Math.min(over, Math.max(room, 0)); if (over > 0 && top > 0) window.scrollBy({ top, behavior: 'smooth' }) }
 }
 // 틀렸던 문제의 기록 { d: 마지막으로 틀린 날, f: 이제 맞히는지, on: 맞힌 날 }. 처음에는 쪽지 시험 기록에서 옮겨 온다
 function histOf() {
