@@ -1591,7 +1591,7 @@ function quizView() {
   const fb = (good, real) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 마스터</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~2060')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 마스터</span>' : ''}</b><span>${String(good ? (q.right || '') : q.wrong).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
