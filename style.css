@@ -1286,3 +1286,12 @@ body:not(.quizzing) .sndbtns { display: none; }
 .soundhead .nw, .soundhead .nw span { white-space: nowrap; }
 .feedback .hgwhy span, .feedback .hgwhy b { display: inline !important; }
 [data-view="quiz"] .sndrow > span:first-child { min-width: 36px; }
+/* ───── v79 아주 긴 문제 ───── */
+.qcard.tighter .qhead { display: none; }
+.qcard.tighter .choice { min-height: 46px; padding-top: 2px; padding-bottom: 2px; line-height: 1.4; }
+.qcard.tighter .gsent { line-height: 1.65; }
+.qcard.tighter .fbslot .feedback span { font-size: 13px; line-height: 1.35; }
+.qcard.tighter .choices { gap: 5px; padding-top: 2px; padding-bottom: 4px; }
+.qcard.tighter .fbslot .feedback { padding: 2px 10px; }
+.qcard.tighter .choices.one .choice { min-height: 44px; padding-top: 0; padding-bottom: 0; line-height: 1.4; }
+.qcard.smallch .choice, .qcard.smallch .choice .bs, .qcard.smallch .choice span { font-size: 15px; letter-spacing: 0; }

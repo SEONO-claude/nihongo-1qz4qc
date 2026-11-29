@@ -1615,7 +1615,7 @@ function quizView() {
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot"><div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div><div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
-  <div class="panel qcard${qz.tightAt === qz.i ? ' tight' : ''}">
+  <div class="panel qcard${qz.tightAt === qz.i ? ' tight' + (qz.tightMore ? ' tighter' : '') : ''}${qz.smallAt === qz.i ? ' smallch' : ''}">
     <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${answered ? `<span class="bghost" aria-hidden="true">${promptMain}</span><span>${say}</span>` : `<span>${promptMain}</span>`}</div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${body}
@@ -1808,7 +1808,11 @@ function againHTML(qz) {
 function fitQuestion() {
   const card = document.querySelector('body.quizzing .qcard'), qz = state.quiz
   if (!card || !qz || qz.picked !== null || qz.tightAt === qz.i) return
-  if (card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight) { qz.tightAt = qz.i; card.classList.add('tight') }
+  // 낱말 덩어리가 한 줄에 안 들어가면 보기 글자를 조금 줄인다
+  if ([...card.querySelectorAll('.choice .bs')].some(b => b.getClientRects().length && b.offsetHeight > 1.6 * parseFloat(getComputedStyle(b).lineHeight))) { qz.smallAt = qz.i; card.classList.add('smallch') }
+  if (card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight) { qz.tightAt = qz.i; qz.tightMore = false; card.classList.add('tight') }
+  // 그래도 넘치면 한 단계 더 줄인다 (답할 때 화면이 밀리지 않게)
+  if (qz.tightAt === qz.i && card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight) { qz.tightMore = true; card.classList.add('tighter') }
 }
 function showFeedback() {
   const next = document.getElementById('nextbtn')
