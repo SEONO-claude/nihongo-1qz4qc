@@ -96,10 +96,35 @@ const CAT_ROLE = {
 }
 const KIND_KANA = x => /^[ぁ-ゖー]+$/.test(x)
 const kindPlain = h => String(h).replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '').trim()
+const KIND_JOSA = /^(は|が|を|に|で|へ|と|も|や|の|から|まで|より|だけ|しか|か|ね|よ|ほど|でも|けど|のに|ので|し|なら|とき)$/
+// 탁음·장음·작은 っ만 다른 두 읽기인지
+function kindNear(a, b) {
+  const clear = x => x.normalize('NFD').replace(/[゙゚]/g, '')
+  const short = x => x.replace(/([おこそとのほもよろごぞどぼぽょゅうくすつぬふむゆるぐずぶぷ])う/g, '$1').replace(/([えけせてねへめれげぜでべぺ])い/g, '$1').replace(/([あかさたなはまやらわがざだばぱゃ])あ/g, '$1').replace(/([いきしちにひみりぎじびぴ])い/g, '$1').replace(/([おこそとのほもよろごぞどぼぽょ])お/g, '$1')
+  const small = x => clear(x).replace(/[っつくちき]/g, '')
+  if (clear(a) === clear(b)) return 'kuro'
+  if (short(a) === short(b)) return 'shiro'
+  if (a.includes('っ') !== b.includes('っ') && small(a) === small(b)) return 'mikan'
+  return clear(short(a)) === clear(short(b)) ? 'kuro' : null
+}
+// 소리가 조금만 다른 오답이면 「미묘해요」 (숫자·날짜도)
+function kindSmall(q, i) {
+  const c = q.choices && q.choices[i], okC = q.choices && q.choices.find(x => x.ok)
+  if (!c || !okC || c.ok || /^(t[wmb]|fk|hg|g[abcfjo]|om|m|nw):/.test(q.key || '')) return false
+  const a = kindPlain(okC.html), b = kindPlain(c.html)
+  return KIND_KANA(a) && KIND_KANA(b) && !!kindNear(a, b)
+}
+// 통째로 읽는 낱말 (상용한자표 부표)
+let KIND_SP = null
+function kindSpecial() { return KIND_SP || (KIND_SP = new Set(((typeof HIGH_KANJI !== 'undefined' && HIGH_KANJI.jukuji) || []).map(e => e[0]))) }
 // 틀린 답이 어떤 종류의 헷갈림인지 → 그 종류를 맡은 고양이
 function errKind(q, i) {
   const k = q.key || '', c = q.choices && q.choices[i], okC = q.choices && q.choices.find(x => x.ok)
-  if (/^g[abcfjo]:/.test(k)) { const g = GRAMMAR.find(x => x.id === k.split(':')[1]); return g && g.theme === '조사' ? 'maru' : 'sabi' }
+  if (/^g[jo]:/.test(k)) return null   // 활용 꼴과 순서는 맡은 고양이가 없다
+  if (/^g[abcf]:/.test(k)) {
+    const g = GRAMMAR.find(x => x.id === k.split(':')[1])
+    return (g && g.theme === '조사') || (q.choices || []).every(x => KIND_JOSA.test(kindPlain(x.html))) ? 'maru' : 'sabi'
+  }
   if (!c || !okC) return null
   if (/^n[mw]:/.test(k)) return 'hachi'
   if (/^om:/.test(k)) return 'mofu'
@@ -108,14 +133,10 @@ function errKind(q, i) {
   if (!KIND_KANA(a) || !KIND_KANA(b) || /^(t[wmb]|fk|hg):/.test(k)) return null
   const w = kindPlain(q.head || '')
   if (!/[一-龥]/.test(w)) return null
-  const clear = x => x.normalize('NFD').replace(/[\u3099\u309a]/g, '')
-  const short = x => x.replace(/([おこそとのほもよろごぞどぼぽょゅうくすつぬふむゆるぐずぶぷ])う/g, '$1').replace(/([えけせてねへめれげぜでべぺ])い/g, '$1').replace(/([あかさたなはまやらわがざだばぱゃ])あ/g, '$1').replace(/([いきしちにひみりぎじびぴ])い/g, '$1').replace(/([おこそとのほもよろごぞどぼぽょ])お/g, '$1')
-  if (clear(a) === clear(b)) return 'kuro'
-  if (short(a) === short(b)) return 'shiro'
-  const small = x => x.replace(/[っつくちき]/g, '')
-  if (a.includes('っ') !== b.includes('っ') && small(a) === small(b)) return 'mikan'
+  const near = kindNear(a, b)
+  if (near) return near
+  if (kindSpecial().has(w)) return 'tora'
   const sa = readSegs(w, a), sb = readSegs(w, b)
-  if (!sa && [...w].filter(x => /[一-龥]/.test(x)).length >= 2) return 'tora'
   if (sa && sb && sa.some((g, n) => sb[n] && g.t !== sb[n].t)) return 'gin'
   return sa && sb ? 'mike' : null
 }

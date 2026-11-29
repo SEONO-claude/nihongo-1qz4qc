@@ -478,7 +478,7 @@ function openPane() {
 }
 const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
-  if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
+  if (view !== state.view && quizBusy() && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history[history.state && (history.state.sub || history.state.pane || history.state.free) ? 'replaceState' : 'pushState']({ v: view }, '')
   if (view !== state.view) state.grammarOpen = null
   state.view = view
@@ -506,11 +506,11 @@ window.addEventListener('popstate', e => {
   if (s.v === 'sori' && state.view === 'quiz' && ['sound', 'friend', 'hansori'].includes(state.quizMode)) state.soriTab = state.quizMode === 'hansori' && state.hsId === 'all' ? state.soriTab : 'learn'
   if (state.view === 'talk' && state.talkScene && s.v === 'talk' && !s.scene) { state.talkScene = null; render(); return }
   if (s.v === 'quiz' && state.view === 'quiz' && SPECIAL.includes(state.quizMode)) {
-    if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState(state.subAt || { v: 'quiz' }, ''); return }
+    if (quizBusy() && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState(state.subAt || { v: 'quiz' }, ''); return }
     state.quizMode = 'verb'; state.quizTab = 'quest'; render(); return
   }
   if (s.v === 'quiz' && !s.free && state.view === 'quiz' && state.quizTab === 'free') {
-    if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz', free: 1 }, ''); return }
+    if (quizBusy() && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz', free: 1 }, ''); return }
     state.quizTab = 'quest'; newQuiz(); render(); window.scrollTo(0, 0); return
   }
   if (s.v === state.view && !s.pane && (state.view === 'kanji' || state.view === 'cards') && state.kanji) { state.kanji = null; render(); return }
@@ -1355,7 +1355,7 @@ async function showReportCard(schoolId) {
   g.strokeStyle = '#c9a45c'; g.lineWidth = 10; g.strokeRect(40, 40, W - 80, H - 80)
   g.strokeStyle = '#e2c88f'; g.lineWidth = 3; g.strokeRect(62, 62, W - 124, H - 124)
   g.font = '700 110px "Noto Serif JP", "Yu Mincho", serif'; g.fillStyle = '#3a2e1f'; g.textAlign = 'center'; g.fillText('成績表', W / 2, 220)
-  text(`${sc.name} 일본어 성적표`, W / 2, 300, 48, '#3a2e1f')
+  text(`미묘학교 ${sc.name} 성적표`, W / 2, 300, 48, '#3a2e1f')
   text(done ? `${sc.name} 과정을 모두 마쳤어요` : rankName(), W / 2, 362, 34, '#7a5c2e')
   // 표
   const c1 = L + 300, mid = (c1 + R) / 2
@@ -1670,10 +1670,10 @@ function quizView() {
   const canUnsure = !qz.again && !NO_AGAIN.includes(state.quizMode)
   const unsureHTML = real => !canUnsure ? '' : `<button class="unsure${real && qz.unsure ? ' on' : ''}" data-act="unsure" ${real ? `aria-pressed="${!!qz.unsure}"` : 'tabindex="-1"'}>${real && qz.unsure ? '내일 쪽지 시험에 넣었어요' : '긴가민가했어요'}</button>`
   const sureNote = '바로 고른 답이라 더 눈여겨봐요 · 이따 한 번 더 나와요'
-  const missKind = answered && !ok ? errKind(q, qz.picked) : null, smallMiss = ['kuro', 'shiro', 'mikan'].includes(missKind)
+  const missKind = answered && !ok ? errKind(q, qz.picked) : null, smallMiss = answered && !ok && kindSmall(q, qz.picked)
   const kindCat = missKind ? CATS.find(c => c.id === missKind) : null, kindNow = kindCat && catOpen(kindCat) ? kindCat : null
   const badNote0 = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
-  const badNote = real => real && kindNow && !qz.again && !qz.sureWrong && !NO_AGAIN.includes(state.quizMode) ? `${kindNow.name}도 여기서 헷갈렸어 · 이따 한 번 더 나와요` : badNote0(real)
+  const badNote = real => real && kindNow && !qz.again && !qz.sureWrong && !NO_AGAIN.includes(state.quizMode) ? `${kindNow.name} 「나도 여기서 헷갈렸어」` : badNote0(real)
   const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
   const anyNu = q.choices.some(c => c.nu)
   const wrongOf = i => q.choices[i].nu ? whys[i] + (q.choices[i].nu === 3 ? q.wrong : q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
@@ -2198,7 +2198,7 @@ const ACTIONS = {
     return true
   },
   startSound() { enterSub(); state.quizMode = 'sound'; state.soundId = null; state.soundPhase = 'list'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
-  soundList() { if (state.quiz && state.quiz.i > 0 && state.quiz.i < state.quiz.list.length && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) return true; state.soundId = null; state.soundPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
+  soundList() { if (state.quiz && state.quiz.i > 0 && state.quiz.i < state.quiz.list.length && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) return true; state.soundId = null; state.soundPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
   soundExit() { return ACTIONS.subExit() },
   soundOpen(btn) {
     state.soundId = btn.dataset.id
