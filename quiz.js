@@ -208,9 +208,11 @@ function highList(g) { return typeof HIGH_KANJI === 'undefined' ? [] : HIGH_KANJ
 // ───── 고등 한자: 숙자훈 · 사자숙어 · 틀리기 쉬운 읽기 ─────
 // 문제 키 "hk:yoji:12:r" (읽기 고르기), "hk:yoji:12:m" (뜻 고르기)
 const HK_SETS = { jukuji: '특수 읽기', yoji: '사자숙어', nandoku: '틀리기 쉬운 읽기' }
+// 고1 특수 읽기에서 문제로 내지 않는 것: 이미 아는 기초 낱말과 거의 쓰지 않는 말 (카드에서는 볼 수 있다)
+const HK_SKIP = new Set('明日 大人 田舎 笑顔 叔父 叔母 風邪 昨日 今日 果物 今朝 景色 今年 上手 一日 手伝う 時計 友達 兄さん 姉さん 博士 二十日 一人 二人 二日 下手 部屋 真面目 真っ赤 真っ青 土産 息子 眼鏡 八百屋 一昨日 一昨年 明後日 二十歳 五月 海女 お神酒 神楽 居士 早乙女 桟敷 早苗 数寄屋 稚児 築山 伝馬船 投網 十重二十重 祝詞 大和魂 清水寺 清水 読経 蚊帳 太刀'.split(' '))
 function highKanjiKeys(sets) {
   if (typeof HIGH_KANJI === 'undefined') return []
-  return sets.flatMap(s => (HIGH_KANJI[s] || []).flatMap((e, i) => hkWordOk(s, i) ? [`hk:${s}:${i}:r`, `hk:${s}:${i}:m`] : [`hk:${s}:${i}:r`]))
+  return sets.flatMap(s => (HIGH_KANJI[s] || []).flatMap((e, i) => s === 'jukuji' && HK_SKIP.has(e[0]) ? [] : hkWordOk(s, i) ? [`hk:${s}:${i}:r`, `hk:${s}:${i}:m`] : [`hk:${s}:${i}:r`]))
 }
 function hkLists(s, w) { return [HIGH_KANJI[s], Object.values(HIGH_KANJI).flat(), shapeList(w)] }
 const HK_OK = {}
@@ -239,11 +241,31 @@ function makeHighKanjiQuestion(key) {
     choices: shuffle([w, ...others].map(x => ({ html: x, ok: x === w }))) }
 }
 
+// 한 번이라도 맞힌 한자·고등 낱말
+function metKanji() {
+  if (typeof progress === 'undefined') return new Set()
+  return new Set((progress.learnedKanji || []).map(k => k.startsWith('hk:') ? k.split(':').slice(1, 3).join(':') : k.split(':')[1]))
+}
+// 그 학기(칸)에 든 한자: { n 전체, met 맞혀 본 것 }
+function termMet(st) {
+  const all = new Set(), met = metKanji()
+  for (const part of st.parts) {
+    if (part.t === 'kanji') {
+      let pool = Object.keys(KANJI).filter(c => part.grades.includes(KANJI[c].grade))
+      if (part.half != null && part.grades.length === 1) { const m = Math.ceil(pool.length / 2); pool = part.half ? pool.slice(m) : pool.slice(0, m) }
+      pool.forEach(c => all.add(c))
+    } else if (part.t === 'hkanji') {
+      const ids = [...new Set(highKanjiKeys(part.sets).map(k => k.split(':').slice(1, 3).join(':')))], m = Math.ceil(ids.length / 2)
+      ids.filter((_, i) => part.half == null || (i >= m) === !!part.half).forEach(x => all.add(x))
+    }
+  }
+  return { n: all.size, met: [...all].filter(x => met.has(x)).length }
+}
 function partQuestions(part, wrong) {
   let keys = [], make
   if (part.t === 'hkanji') {
     keys = highKanjiKeys(part.sets)
-    if (part.half != null) keys = keys.filter(k => { const [, s, i] = k.split(':'); const m = Math.ceil(HIGH_KANJI[s].length / 2); return part.half ? Number(i) >= m : Number(i) < m })
+    if (part.half != null) { const ids = [...new Set(keys.map(k => k.split(':').slice(0, 3).join(':')))], m = Math.ceil(ids.length / 2); keys = keys.filter(k => ids.indexOf(k.split(':').slice(0, 3).join(':')) >= m === !!part.half) }
     if (keys.length) return pickKeys(wrong.kanji, keys).slice(0, part.n).map(makeHighKanjiQuestion)
     part = { t: 'kanji', grades: [7, 8, 9], n: part.n }   // 데이터가 없을 때
   }
@@ -254,7 +276,9 @@ function partQuestions(part, wrong) {
     if (part.half != null && part.grades.length === 1) { const m = Math.ceil(pool.length / 2); pool = part.half ? pool.slice(m) : pool.slice(0, m) }
     keys = meaningKeys(pool).concat(pool.flatMap(c => readIndexes(c, maxGrade).map(i => `r:${c}:${i}`)))
     make = k => { const q = k.startsWith('r:') ? makeReadQuestion(k, pool) : makeMeaningQuestion(k, pool); q.mode = 'kanji'; return q }
-    return pickKeys(wrong.kanji, keys).slice(0, part.n).map(make)
+    // 통과할 때까지 되도록 새 한자를 만나도록, 아직 맞힌 적 없는 한자를 먼저 낸다
+    const met = metKanji(), fresh = keys.filter(k => !met.has(k.split(':')[1]))
+    return pickKeys(wrong.kanji, fresh.length >= part.n * 2 ? [...fresh, ...wrong.kanji.filter(k => keys.includes(k))] : keys).slice(0, part.n).map(make)
   }
   if (part.t === 'num') return pickKeys(wrong.kanji, numKeys(part.groups)).slice(0, part.n).map(makeNumQuestion)
   if (part.t === 'verb') {
@@ -867,6 +891,7 @@ function buildNumQuiz(group, wrongKeys) { return pickKeys(wrongKeys, numKeys(gro
 
 // ───── 문제 키 하나로 문제 다시 만들기 (복습·모의고사) ─────
 function keyMode(k) {
+  if (k.startsWith('fk:')) return 'kanji'
   if (/^(r|m|hk|nm|nw):/.test(k)) return 'kanji'
   if (/^g[abcfjo]:/.test(k)) return 'grammar'
   if (/^t[wmb]:/.test(k)) return 'talk'
@@ -877,7 +902,8 @@ function questionFromKey(k) {
   try {
     const mode = keyMode(k)
     let q
-    if (k.startsWith('hk:')) q = makeHighKanjiQuestion(k)
+    if (k.startsWith('fk:')) q = makeFriendQuestion(k)
+    else if (k.startsWith('hk:')) q = makeHighKanjiQuestion(k)
     else if (/^n[mw]:/.test(k)) { if (!numById(k.split(':')[1])) return null; q = makeNumQuestion(k) }
     else if (mode === 'kanji') { const c = k.split(':')[1]; if (!KANJI[c]) return null; const pool = kanjiPool(KANJI[c].grade); q = k.startsWith('r:') ? makeReadQuestion(k, pool) : makeMeaningQuestion(k, pool) }
     else if (mode === 'grammar') { if (!grammarById(k.split(':')[1])) return null; q = makeGrammarQuestion(k) }
@@ -890,6 +916,7 @@ function questionFromKey(k) {
 }
 // 마스터 별을 세는 단위: 문법은 문법 하나, 한자는 글자 하나, 회화는 문장 하나
 function masterItem(k) {
+  if (k.startsWith('fk:')) return 'f:' + k.slice(3)
   const p = k.split(':')
   if (/^(r|m):/.test(k)) return 'k:' + p[1]
   if (k.startsWith('hk:')) return 'h:' + p[1] + ':' + p[2]
@@ -924,6 +951,7 @@ const SOUND = [
   { id: 'l', f: ['ㄹ'], name: 'ㄹ 받침', to: 'つ · ち', end: /[つち]$/ },
   { id: 'k', f: ['ㄱ'], name: 'ㄱ 받침', to: 'く · き', end: /[くき]$/ },
   { id: 'ng', f: ['ㅇ'], name: 'ㅇ 받침', to: '길게 (う · い)', end: /(う|[えけせてねへめれげぜでべ]い)$/ },
+  { id: 'p', f: ['ㅂ'], name: 'ㅂ 받침', to: '길게 う', end: /う$/ },
   { id: 'tt', f: [], name: '두 글자의 っ', to: 'っ' },
 ]
 const FINALS = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ']
@@ -1048,3 +1076,17 @@ function orderStage(list, tries) {
   const head = shuffle(list).slice(0, half)
   return [...block.filter(q => head.includes(q)), ...shuffle(list.filter(q => !head.includes(q)))]
 }
+
+// ───── 닮은 한자어, 다른 뜻 (열쇠 "fk:愛人") ─────
+function friendList() { return typeof FRIENDS === 'undefined' ? [] : FRIENDS }
+function makeFriendQuestion(key) {
+  const x = friendList().find(y => y[0] === key.slice(3))
+  if (!x) return null
+  const [w, r, m, trap, bad, jp, ko, note] = x, ex = `<span lang="ja">${gMark(jp)}</span> ${ko}`
+  return { key, mode: 'kanji',
+    head: `<div class="gq" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></div>`, prompt: '일본어에서 뜻은',
+    choices: shuffle([{ html: m, ok: true, ko: true }, { html: trap, ok: false, ko: true, why: '우리말 한자어로 짐작한 뜻이에요' }, ...bad.map(html => ({ html, ok: false, ko: true }))]),
+    right: ex, wrong: `${w} = ${m} · ${note}<br>${ex}`,
+    review: `<span class="jp" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></span><span class="dim">${m}</span>` }
+}
+function buildFriendQuiz(wrong) { return pickKeys(wrong, friendList().map(x => 'fk:' + x[0])).map(makeFriendQuestion) }

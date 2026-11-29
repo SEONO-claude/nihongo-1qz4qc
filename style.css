@@ -1202,3 +1202,10 @@ main[data-view="conj"] .panel table:not(.alltable) td .jp { font-size: 17px; }
 @media (max-width: 374px) { .brand { font-size: 18px; gap: 6px; } .top { padding-left: 14px; padding-right: 14px; } }
 .quizbar .tabs { flex: 1 1 calc(100% - 50px); }
 body:not(.quizzing) .sndbtns { display: none; }
+/* ───── v74 ───── */
+.rcell { flex-direction: column; gap: 1px; }
+.rmet { font-size: 12px; line-height: 1.2; color: var(--ink-3); font-family: var(--sans); font-weight: 400; }
+.rcell.here .rmet { color: #fff; }
+.rfinal .rcell { flex-direction: row; gap: 8px; }
+.rnote { margin: 8px 4px; font-size: 12px; line-height: 1.5; color: var(--ink-3); word-break: keep-all; }
+.melist .merow + .merow { border-top: 1.5px solid var(--line); }

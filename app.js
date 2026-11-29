@@ -341,6 +341,7 @@ function newQuiz() {
     : state.quizMode === 'kanji' ? buildKanjiQuiz(state.quizGrade, progress.wrongKanji)
     : state.quizMode === 'review' ? dueKeys().slice(0, 10).map(questionFromKey).filter(Boolean)
     : state.quizMode === 'mini' ? buildMini(wrong)
+    : state.quizMode === 'friend' ? buildFriendQuiz(progress.wrongKanji)
     : state.quizMode === 'fix' ? buildFixQuiz()
     : state.quizMode === 'place' ? buildPlacement()
     : state.quizMode === 'mock' ? buildMock(state.mockLevel)
@@ -435,7 +436,7 @@ function quizBusy() {
   const qz = state.quiz
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
-const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound']
+const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend']
 function go(view, fromHistory) {
   if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history.pushState({ v: view }, '')
@@ -779,7 +780,7 @@ function kanjiView() {
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
-  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.rules || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button></div>
+  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.rules || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button><button class="merow" data-act="startFriend"><span><b>닮은 한자어, 다른 뜻</b><small>우리말과 글자는 같고 뜻이 다른 낱말 · ${friendList().filter(x => progress.learnedKanji.includes('fk:' + x[0])).length} / ${friendList().length}</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
   <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
   ${state.kanji && KANJI[state.kanji] ? `<div class="panel" id="kdetail">${kanjiInfo(state.kanji)}</div>` : ''}
@@ -1404,9 +1405,10 @@ function questView() {
     const cell = (st) => {
       const gi = first + s.stages.indexOf(st), open = stageUnlocked(gi), stars = stageStars(st.id), here = gi === cur && !grad
       const cls = ['rcell', stars ? 'clear' : here ? 'here' : open ? 'open' : 'lock'].join(' ')
+      const tm = st.boss || !open ? null : termMet(st), metHTML = tm && tm.n ? `<small class="rmet">${tm.met} / ${tm.n}${st.school === 'high' ? '개' : '자'}</small>` : ''
       const inner = stars ? starsHTML(stars) : here ? '<span class="rgo">시작</span>' : open ? '<span class="rgo">풀기</span>' : LOCK
       const label = st.boss ? `${s.name} 졸업 시험` : `${s.name} ${st.name}`
-      return `<button class="${cls}" data-act="startStage" data-id="${st.id}" ${open ? '' : 'disabled'} aria-label="${label}${stars ? ' 성적 ' + gradeOf(stars) : ''}">${st.boss ? `<span class="rboss"><span lang="ja">卒</span> 졸업 시험</span>` : ''}${inner}</button>`
+      return `<button class="${cls}" data-act="startStage" data-id="${st.id}" ${open ? '' : 'disabled'} aria-label="${label}${stars ? ' 성적 ' + gradeOf(stars) : ''}">${st.boss ? `<span class="rboss"><span lang="ja">卒</span> 졸업 시험</span>` : ''}${inner}${metHTML}</button>`
     }
     const grades = []
     for (const st of s.stages) {
@@ -1422,7 +1424,7 @@ function questView() {
       <div class="schoolhd"><span class="smark">${schoolIcon(s.id)}</span><div><b>${s.name}</b><small>${grad ? '졸업했어요' : `${done} / ${s.stages.length} 통과`}</small></div>
         ${grad ? `<button class="gradbadge" data-act="reportCard" data-school="${s.id}">졸업 · 성적표</button>` : hereHere ? `<span class="schoolcat">${mascot('mascot', '')}</span>` : ''}</div>
       <div class="rtable"><div class="rrow rhead"><span></span><span>1학기</span><span>2학기</span></div>${rows}
-        ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div></section>`
+        ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div><p class="rnote">칸 아래 숫자는 그 학기 한자 가운데 맞혀 본 수예요. 통과한 뒤에도 다시 들어가면 새 한자가 먼저 나와요</p></section>`
   }).join('')
   return `
   <div class="questhead">${mascot('mascot')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
@@ -1472,6 +1474,7 @@ function stageDoneView() {
         <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
       </div>
     </div>
+    ${(tm => tm.n && !st.boss ? `<div class="surefixed"><b class="num">${tm.met} / ${tm.n}</b><span>이 학기 한자 가운데 맞혀 본 것</span></div>` : '')(termMet(st))}
     ${grownHTML(qz)}
     ${againHTML(qz)}
     ${qz.levelUp ? `<div class="levelup"><span class="lvbig">진급</span><span>${rankName()}</span></div>` : ''}
@@ -1489,10 +1492,10 @@ function stageDoneView() {
 // 문제를 푸는 동안에는 앱 머리줄이 없으므로 소리 버튼을 문제 화면 머리에도 둔다
 const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-act="music"></button><button class="soundbtn" data-act="sound"></button></span>'
 function quizHeader() {
-  if (['review', 'mock', 'fix', 'place', 'mini', 'sound'].includes(state.quizMode)) {
+  if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
-    const H = { sound: ['pink', '한국 소리로 읽기', SL ? SL.name : '받침 규칙 5개', { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
-      fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
+    const H = { sound: ['pink', '한국 소리로 읽기', SL ? SL.name : `받침 규칙 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
+      friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>`}
       <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
@@ -1707,13 +1710,14 @@ function soundListView() {
   return `<div class="panel"><div class="soundhead"><h2>받침을 알면 일본어 소리가 보여요</h2>
     <p>한국 한자음의 받침은 일본 음독의 끝소리와 이어져요. 처음 보는 낱말도 짐작할 수 있는지 시험해 봐요</p></div>
     <div class="melist">${SOUND.map(L => soundRow(L)).join('')}</div>
-    <p class="chnote soundnote">수업마다 먼저 6문제를 풀고, 배운 뒤 다른 6문제를 풀어 얼마나 달라졌는지 보여 줘요. ㅂ 받침은 예외가 많아 넣지 않았어요</p></div>`
+    <p class="chnote soundnote">수업마다 먼저 6문제를 풀고, 배운 뒤 다른 6문제를 풀어 얼마나 달라졌는지 보여 줘요.</p></div>`
 }
 const SOUND_TEXT = {
   n: ['한국어로 ㄴ이나 ㅁ 받침이면 일본어 음독은 ん으로 끝나요.', '두 받침이 일본어에서는 하나로 합쳐졌어요.'],
   l: ['한국어로 ㄹ 받침이면 일본어 음독은 つ나 ち로 끝나요.', '대부분 つ이고, 吉(きち)·質(しち)처럼 ち로 읽는 글자도 있어요.'],
   k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き예요.'],
   ng: ['한국어로 ㅇ 받침이면 일본어 음독은 길게 끌어요.', 'ん이 아니라 う나 い로 끝나요. 강은 かん이 아니라 こう예요.'],
+  p: ['한국어로 ㅂ 받침이면 일본어 음독은 대부분 길게 う로 끝나요.', '십(十) じゅう, 급(急) きゅう처럼요. 입(立) りつ, 잡(雑) ざつ처럼 つ로 읽는 글자도 있어요.'],
   tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤 글자가 か·さ·た·は행이면 <span class="nw">つ·ち가</span> っ로 바뀌어요. 우리말로는 ㄱ·ㅎ, ㅅ·ㅈ·ㅊ, ㄷ·ㅌ, ㅍ으로 시작하는 글자예요.', '이때 は행은 ぱ행이 돼요. 発表: はつ + ひょう → はっぴょう'],
 }
 function soundLearnView() {
@@ -2018,6 +2022,7 @@ const ACTIONS = {
     saveProgress(); SFX.tap()
   },
   mockGo() { state.mockIntro = false; state.quiz.qStart = Date.now(); window.scrollTo(0, 0) },
+  startFriend() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'friend'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startFix() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'fix'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startPlace() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'place'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   fixPick(btn) {
