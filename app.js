@@ -514,7 +514,7 @@ function phraseChunks(html) {
 }
 function wrapPhrases(root) {
   for (const el of root.querySelectorAll('[lang="ja"]')) {
-    if (el.closest('.masu-row, .opool, .oline, .hscs, .sndrow, .hssub, .hgq, .hgans, .hgwhy, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
+    if (el.closest('.masu-row, .opool, .oline, .hscs, .hschips, .sndrow, .hssub, .hgq, .hgans, .hgwhy, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
     const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'svg' ? 0 : x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
     if (n < 7) continue
     const marks = [...el.querySelectorAll(':scope > svg')]   // 정답 동그라미는 떼었다가 다시 붙인다
@@ -525,7 +525,7 @@ function wrapPhrases(root) {
 }
 
 function render() {
-  const navV = state.view in STUDY ? 'study' : state.view
+  const navV = state.view in STUDY || (state.view === 'quiz' && ['hansori', 'sound', 'friend'].includes(state.quizMode)) ? 'study' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
   app.dataset.view = state.view
