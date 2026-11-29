@@ -445,13 +445,16 @@ function enterSub() {
   history[again ? 'replaceState' : 'pushState'](state.subAt, '')
 }
 // 같은 화면 안에서 펼친 것(한자 상세, 문법 설명)도 뒤로 가기로 닫히게 기록을 쌓는다
+function closePane() { if (history.state && history.state.pane) { state.skipPop = true; history.back() } }
+// 다른 화면의 「문제」 단추로 여는 자유 연습: ‹와 뒤로 가기로 그 화면에 돌아온다
+function openFree() { state.quizTab = 'free'; go('quiz'); if (state.view === 'quiz') history.replaceState({ v: 'quiz', free: 1 }, '') }
 function openPane() {
   if (history.state && history.state.pane) return
   history.pushState({ v: state.view, pane: 1 }, '')
 }
 const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
-  if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : { v: state.view }, ''); return }
+  if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history[history.state && (history.state.sub || history.state.pane || history.state.free) ? 'replaceState' : 'pushState']({ v: view }, '')
   if (view !== state.view) state.grammarOpen = null
   state.view = view
@@ -472,6 +475,7 @@ try { history.replaceState({ v: 'home' }, '') } catch { /* 무시 */ }
 window.addEventListener('popstate', e => {
   const overlay = document.querySelector('.rcover, #soundpanel')
   if (overlay) { overlay.remove(); history.pushState({ v: state.view }, ''); return }
+  if (state.skipPop) { state.skipPop = false; return }
   const s = e.state || { v: 'home' }
   // 이미 나온 수업의 기록은 건너뛴다
   if (s.sub && state.view !== 'quiz') { history.back(); return }
@@ -1536,7 +1540,7 @@ function quizHeader() {
   }
   const modes = [['verb', '동사'], ['kanji', '한자'], ['grammar', '문법'], ['talk', '회화'], ['num', '숫자'], ['ono', '의성어']]
     .map(([m, label]) => `<button class="${state.quizMode === m ? 'on' : ''}" data-act="quizMode" data-mode="${m}">${label}</button>`).join('')
-  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="성적표로">${icon('left')}</button>`
+  const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="뒤로">${icon('left')}</button>`
   // 한 줄로: [←][동사 | 한자 | 문법] + 동사는 수준, 한자는 학년, 문법은 급수 고르기
   const grades = state.quizMode === 'verb'
     ? `<select class="gradesel" data-act="verbLevelSel" aria-label="동사 수준 고르기">${['all', 'elem', 'mid', 'high'].map(l => { const lock = l !== 'all' && !isOpen('verb', l); return `<option value="${l}" ${state.verbQuizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 동사 전체' : `${VERB_LEVELS[l]} 동사${lock ? ' (잠김)' : ''}`}</option>` }).join('')}</select>`
@@ -1985,11 +1989,11 @@ function startStage(id) {
 }
 
 const ACTIONS = {
-  prevCard() { state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
-  nextCard() { state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
+  prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
+  nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
   sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
   music() { setVol('music', progress.music ? 0 : progress.musicVol || 0.6, true); return true },
-  grammarLevel(btn) { state.grammarLevel = btn.dataset.level; state.grammarOpen = null },
+  grammarLevel(btn) { closePane(); state.grammarLevel = btn.dataset.level; state.grammarOpen = null },
   startStage(btn) { startStage(btn.dataset.id); return true },
   questContinue() { startStage(STAGES[currentStageIndex()].id); return true },
   toMap() { state.quizMode = 'verb'; state.quizTab = 'quest'; state.view = 'quiz'; render(); window.scrollTo(0, 0); return true },
@@ -2002,7 +2006,7 @@ const ACTIONS = {
     if (state.quizTab === 'free') newQuiz()
     window.scrollTo(0, 0)
   },
-  grammarQuiz() { if (state.grammarLevel !== 'saved' && !isOpen('grammar', state.grammarLevel)) return; state.quizMode = 'grammar'; state.quizLevel = state.grammarLevel; go('quiz'); return true },
+  grammarQuiz() { if (state.grammarLevel !== 'saved' && !isOpen('grammar', state.grammarLevel)) return; state.quizMode = 'grammar'; state.quizLevel = state.grammarLevel; openFree(); return true },
   grammarOpen(btn) {
     const id = btn.dataset.id
     if (state.grammarOpen === id && history.state && history.state.pane) { history.back(); return true }
@@ -2032,7 +2036,7 @@ const ACTIONS = {
     if (progress.savedGrammar.includes(id)) { SFX.good() }
   },
   showConj() { state.verb = state.cardIdx.verb; state.conjMode = 'one'; go('conj'); return true },
-  cardType(btn) { state.cardType = btn.dataset.type; state.kanji = null; markSeen() },
+  cardType(btn) { closePane(); state.cardType = btn.dataset.type; state.kanji = null; markSeen() },
   prevVerb() { state.verb-- },
   nextVerb() { state.verb++ },
   nextQ() {
@@ -2081,7 +2085,7 @@ const ACTIONS = {
     }
   },
   todayKanji() { const c = dailyKanji(); state.grade = KANJI[c].grade; go('kanji'); openKanjiChar(c); return true },
-  grade(btn) { state.grade = Number(btn.dataset.grade); state.kanji = null },
+  grade(btn) { closePane(); state.grade = Number(btn.dataset.grade); state.kanji = null },
   conjMode(btn) { state.conjMode = btn.dataset.mode },
   quizMode(btn) { state.quizMode = btn.dataset.mode; newQuiz() },
   quizGrade(btn) { state.quizGrade = Number(btn.dataset.grade); newQuiz() },
@@ -2163,12 +2167,12 @@ const ACTIONS = {
     return true
   },
   reportCard(btn) { showReportCard(btn.dataset.school); return true },
-  numQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'num'; state.numQuiz = w ? w.g : 'all'; state.quizTab = 'free'; go('quiz'); return true },
-  onoQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'ono'; state.onoQuiz = w ? w.cat : 'all'; state.quizTab = 'free'; go('quiz'); return true },
+  numQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'num'; state.numQuiz = w ? w.g : 'all'; openFree(); return true },
+  onoQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'ono'; state.onoQuiz = w ? w.cat : 'all'; openFree(); return true },
   talkOpen(btn) { history.pushState({ v: 'talk', scene: btn.dataset.id }, ''); state.talkScene = btn.dataset.id; todayStats().scenes = (todayStats().scenes || 0) + 1; saveProgress(); SFX.tap(); window.scrollTo(0, 0) },
   talkBack() { history.back(); return true },
   talkCasual() { state.showCasual = !state.showCasual; SFX.tap() },
-  talkQuiz() { state.quizMode = 'talk'; state.talkQuiz = state.talkScene || 'all'; state.quizTab = 'free'; go('quiz'); return true },
+  talkQuiz() { state.quizMode = 'talk'; state.talkQuiz = state.talkScene || 'all'; openFree(); return true },
   place(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.push(Number(btn.dataset.p)); SFX.tap() },
   unplace(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.splice(Number(btn.dataset.k), 1); SFX.tap() },
   checkOrder() {
@@ -2187,8 +2191,8 @@ const ACTIONS = {
     SFX.good()
     return true
   },
-  kanjiQuiz() { if (!isOpen('kanji', state.grade)) return; state.quizMode = 'kanji'; state.quizGrade = state.grade; go('quiz'); return true },
-  pickCard(el) { state.cardIdx[state.cardType] = Number(el.value); state.kanji = null; markSeen() },
+  kanjiQuiz() { if (!isOpen('kanji', state.grade)) return; state.quizMode = 'kanji'; state.quizGrade = state.grade; openFree(); return true },
+  pickCard(el) { closePane(); state.cardIdx[state.cardType] = Number(el.value); state.kanji = null; markSeen() },
   conjGroup(btn) { state.conjGroup = Number(btn.dataset.group) },
   conjLevel(btn) { state.conjLevel = btn.dataset.level },
 }
@@ -2222,6 +2226,7 @@ document.addEventListener('click', e => {
   const goBtn = e.target.closest('[data-go]')
   if (goBtn) {
     if (goBtn.dataset.go === 'cards') { go('cards'); markSeen(); return }
+    if (goBtn.dataset.go === 'quiz') state.quizTab = 'quest'   // 성적표 단추는 늘 성적표로
     return go(goBtn.dataset.go)
   }
   const act = e.target.closest('button[data-act]')
