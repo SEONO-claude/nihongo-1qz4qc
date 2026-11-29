@@ -1592,9 +1592,9 @@ function quizView() {
     const pool = q.order.mix.map(pi => built.includes(pi) ? `<span class="opiece ghost" aria-hidden="true">${q.order.parts[pi]}</span>`
       : `<button class="opiece" data-act="place" data-p="${pi}" lang="ja" ${answered ? 'disabled' : ''}>${q.order.parts[pi]}</button>`).join('')
     // 모두 놓았을 때의 높이를 처음부터 잡아 둔다 (놓는 동안 아래가 움직이지 않게)
-    body = `<div class="oslot"><div class="oline oghost" aria-hidden="true">${q.order.mix.map(pi => `<span class="opiece">${q.order.parts[pi]}</span>`).join('')}</div><div class="oline${answered ? (ok ? ' ok' : ' miss') : ''}">${placed || '<span class="ohint">아래 조각을 눌러 여기에 차례로 놓아요</span>'}</div></div>
-      ${answered ? '' : `<div class="opool">${pool}</div>`}
-      ${answered ? '' : `<button class="btn pri ocheck" data-act="checkOrder" ${built.length === q.order.parts.length ? '' : 'disabled'}>확인</button>`}`
+    body = `<div class="oslot">${oGhosts(q.order).map(l => `<div class="oline oghost" aria-hidden="true">${l.map(pi => `<span class="opiece">${q.order.parts[pi]}</span>`).join('')}</div>`).join('')}<div class="oline${answered ? (ok ? ' ok' : ' miss') : ''}">${placed || '<span class="ohint">아래 조각을 눌러 여기에 차례로 놓아요</span>'}</div></div>
+      <div class="oswap${answered ? ' oend' : ''}"><div class="otools"><div class="opool">${pool}</div>
+      <button class="btn pri ocheck" data-act="checkOrder" ${built.length === q.order.parts.length && !answered ? '' : 'disabled'}>확인</button></div>@@FB@@</div>`
   }
   const mood = !answered ? 'think' : ok ? 'cheer' : 'sad'
   // 말풍선에는 질문만, 한국어 뜻(· 뒤 글)은 문제 바로 위에 따로 보여 준다 (답을 고른 뒤에도 남는다)
@@ -1626,8 +1626,7 @@ function quizView() {
   <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
     <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${answered ? `<span class="bghost" aria-hidden="true">${promptMain}</span><span>${say}</span>` : `<span>${promptMain}</span>`}</div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
-    ${body}
-    ${sheet}
+    ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
   </div>`
 }
 
@@ -1813,6 +1812,19 @@ function againHTML(qz) {
 }
 // 설명이 화면 밖에 있으면(보기가 긴 문제) 그때만 설명까지 내려 준다
 // 해설 자리까지 한 화면에 안 들어가는 문제는 여백을 줄인다. 답하기 전에 정하고 답한 뒤에도 그대로 둔다
+// 놓는 순서에 따라 줄 수가 달라지므로 여러 순서로 깔아 가장 높은 것에 맞춘다
+function oGhosts(o) {
+  const n = o.parts.length, id = [...Array(n).keys()], len = i => o.parts[i].replace(/<rt>.*?<\/rt>|<[^>]+>/g, '').length
+  const big = [...id].sort((a, b) => len(b) - len(a)), mixd = []
+  for (let i = 0; i < n; i++) mixd.push(i % 2 ? big[n - 1 - (i >> 1)] : big[i >> 1])
+  if (n > 5) return [id, [...id].reverse(), o.mix, [...o.mix].reverse(), big, mixd, [...mixd].reverse()]
+  const all = l => l.length < 2 ? [l] : l.flatMap((x, i) => all([...l.slice(0, i), ...l.slice(i + 1)]).map(y => [x, ...y]))
+  return n <= 4 ? all(id) : [id, [...id].reverse(), o.mix, [...o.mix].reverse(), big, mixd, [...mixd].reverse(), ...all(id).filter((_, i) => i % 5 === 0)]
+}
+// 화면을 돌리거나 글꼴이 늦게 실리면 다시 잰다
+function refit() { const qz = state.quiz; if (state.view !== 'quiz' || !qz || qz.picked !== null) return; qz.fitAt = qz.tightAt = qz.smallAt = null; document.querySelector('.qcard')?.classList.remove('tight', 'tighter', 'tightest', 'smallch'); fitQuestion() }
+addEventListener('resize', refit)
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit)
 function fitQuestion() {
   const card = document.querySelector('body.quizzing .qcard'), qz = state.quiz
   const cur = qz && qz.list && qz.list[qz.i]
