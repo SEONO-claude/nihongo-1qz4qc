@@ -504,6 +504,31 @@ function readLike(w, r) {
   }
   return picks
 }
+// 고른 읽기가 다른 낱말의 읽기이거나, 그 글자를 다른 낱말에서 읽는 소리이면 알려 준다
+let RN_WORD = null, RN_CHAR = null
+function readNote(w, r, html, why) {
+  if (!RN_WORD) {
+    RN_WORD = {}; RN_CHAR = {}
+    const src = [...Object.values(KANJI).flatMap(k => k.examples), ...NOUNS.map(n => [n.kanji, n.reading, n.meaning]), ...[...WORDS, ...ADJECTIVES].map(n => [n.kanji, n.reading, n.meaning]), ...Object.values(HIGH_KANJI).flat().filter(e => !HK_SKIP.has(e[0]))], seen = new Set()
+    for (const [a, b, m] of src) {
+      if (seen.has(a + b) || !/[一-龥]/.test(a)) continue
+      seen.add(a + b)
+      const mm = String(m).replace(/\([^)]*\)/g, ' ').split(/[,·]/)[0].replace(/\s+/g, ' ').trim()
+      if (mm && mm.length <= 9) (RN_WORD[b] = RN_WORD[b] || []).push([a, mm])
+      const sg = readSegs(a, b)
+      if (sg && a.length <= 3) for (const g of sg) if (g.t !== 'kana') (RN_CHAR[g.c + g.base] = RN_CHAR[g.c + g.base] || []).push([a, b])
+    }
+  }
+  const J = t => `<span lang="ja">${t}</span>`, own = readsOf(w), head = why ? why + '<br>' : ''
+  const hit = (RN_WORD[html] || []).find(([a]) => a !== w && !own.has(html))
+  if (hit) return { nu: 3, why: `${head}${J(html)}로 읽는 낱말은 ${J(hit[0])}(${hit[1]})${/[가-힣]$/.test(hit[1]) && (hit[1].charCodeAt(hit[1].length - 1) - 0xac00) % 28 ? '이에요' : '예요'}<br>` }
+  const a = readSegs(w, r), b = readSegs(w, html)
+  if (a && b) for (let i = 0; i < b.length; i++) if (a[i] && b[i].t !== 'kana' && b[i].base !== a[i].base) {
+    const ex = (RN_CHAR[b[i].c + b[i].base] || []).find(([x]) => x !== w)
+    if (ex) return { nu: 3, why: `${head}${J(b[i].c)}를 ${J(b[i].base)}로 읽는 낱말은 ${J(`<ruby>${ex[0]}<rt>${ex[1]}</rt></ruby>`)} 등이에요<br>` }
+  }
+  return { why }
+}
 function readChoices(w, r, lists) {
   const grid = readGrid(w, r)
   // 信じる·感じる: 앞 한자의 소리만 바꾼다
@@ -516,7 +541,7 @@ function readChoices(w, r, lists) {
   let near = grid ? [] : onWord ? readLike(w, r) : readNear(w, r, lists)
   if (!grid && near.length < 3) near = [...new Set([...near, ...readNear(w, r, lists)])].slice(0, 3)
   const bad = grid || near.map(x => [x, ''])
-  return shuffle([{ html: r, ok: true }, ...bad.map(([html, why]) => ({ html, ok: false, why }))])
+  return shuffle([{ html: r, ok: true }, ...bad.map(([html, why]) => ({ html, ok: false, ...readNote(w, r, html, why) }))])
 }
 
 function makeReadQuestion(key, pool) {
@@ -633,7 +658,7 @@ function makeMeaningQuestion(key, pool) {
     key,
     head: `<div class="gq" lang="ja">「${r}」</div>`,
     prompt: '이렇게 읽는 낱말은',
-    choices: shuffle(picks.map(x => ({ html: x, ok: x === w }))),
+    choices: shuffle(picks.map(x => { const y = x !== w && shapeList(w).find(e => e[0] === x); return { html: x, ok: x === w, ...(y ? { nu: 2, why: `<span lang="ja">${x}</span>는 <span lang="ja">${y[1]}</span>로 읽어요<br>` } : {}) } })),
     right: `${w} = ${r}${rest ? ` · ${rest}` : ''}`,
     wrong: `${w} = ${r} · ${c}: ${readingsText(k)}${rest ? ` · ${rest}` : ''}`,
     review: `<span class="jp" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></span><span class="dim">${m}</span>`,
@@ -935,7 +960,7 @@ function makeNumQuestion(key) {
   shuffle(nearMisses(n.r).filter(x => !/[ぢづ]/.test(x))).forEach(add)
   return { key, review, right, wrong, mode: 'kanji',
     head: wordCells(n.w), prompt: `읽는 법은 <span class="dim">· ${n.m}</span>${tag}`,
-    choices: shuffle(picks.map(x => ({ html: x, ok: x === n.r }))) }
+    choices: shuffle(picks.map(x => x === n.r ? { html: x, ok: true } : { html: x, ok: false, ...readNote(n.w, n.r, x, '') })) }
 }
 function buildNumQuiz(group, wrongKeys) { return pickKeys(wrongKeys, numKeys(group === 'all' ? 'all' : [group])).map(makeNumQuestion) }
 
@@ -1101,7 +1126,7 @@ function makeSoundQuestion(L, it, quiet) {
   if (!bad) return null
   return { key: it.key, mode: 'kanji', quiet, word: it.w,
     head: wordCells(it.w), prompt: `읽는 법은 <span class="dim">· ${it.m === koWord(it.h) ? it.m : `${it.m} (${koWord(it.h)})`}</span>`,
-    choices: shuffle([it.r, ...bad].map(x => ({ html: x, ok: x === it.r }))),
+    choices: shuffle([it.r, ...bad].map(x => x === it.r ? { html: x, ok: true } : { html: x, ok: false, ...readNote(it.w, it.r, x, '') })),
     right: soundWhy(L, it), wrong: `${it.w} = ${it.r} · ${soundWhy(L, it)}`,
     review: `<span class="jp" lang="ja"><ruby>${it.w}<rt>${it.r}</rt></ruby></span><span class="dim">${it.m}</span>` }
 }

@@ -240,6 +240,7 @@ document.addEventListener('visibilitychange', () => {
 // 벚꽃잎·별 터뜨리기
 const PETAL_COLORS = ['#ff8fb1', '#ffb3c8', '#ffc23c', '#35a7ff', '#4cc27a', '#ff6b95']
 function confetti(x, y, n = 28) {
+  return   // 색종이는 쓰지 않는다
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const box = document.createElement('div')
   box.className = 'confetti'
@@ -623,14 +624,11 @@ function homeView() {
 
   return `
   <section class="hero">
-    <img class="hero-img" src="${IMAGES.home}" alt="화창한 아침 교실, 창밖의 벚꽃과 책상 위의 한자 연습장" width="1600" height="905" fetchpriority="high">
-    <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
-    <div class="hero-text">
-      <span class="hero-date">${date} ${weekday}</span>
-      <span class="lvchip">${rankName()}</span>
+    <div class="board">
+      <div class="bd-date"><span>${date} ${weekday}</span><span class="bd-duty">${rankName()}<br>당번 ${buddy().name}</span></div>
       <h1>오늘의 공부</h1>
       <p>${lead}</p>
-      ${!progress.placed && clearedCount() < 3 ? '<p class="placehint">12문제로 나에게 맞는 시작 학년을 찾아요</p>' : ''}
+      ${!progress.placed && clearedCount() < 3 ? '<p>12문제로 나에게 맞는 시작 학년을 찾아요</p>' : ''}
       <div class="hero-actions">${main}${second}</div>
     </div>
   </section>
@@ -775,7 +773,6 @@ function highView() {
   const NOTE = { 10: '단어 전체에 붙는 특수한 읽기예요. 한자 하나하나의 음으로는 읽을 수 없어요', 11: '네 글자로 된 관용 표현이에요', 12: '일본 사람도 자주 틀리는 읽기예요' }
   return `${wordSeg('kanji')}
   <section class="banner">
-    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>고등 한자</h1><p><span class="num">${progress.seenHigh.length} / ${[10, 11, 12].reduce((n, g) => n + highList(g).length, 0)}</span>개를 봤어요</p></div>
   </section>
   <div class="tabs">${tabs}</div>
@@ -789,7 +786,6 @@ function kanjiBanner(title) {
   const seg = wordSeg('kanji')
   const openK = kanjiGrades().filter(g => g <= 9 && isOpen('kanji', g)).reduce((n, g) => n + kanjiList(g).length, 0)
   return `${seg}<section class="banner">
-    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${title}</h1><p>열린 한자 <span class="num">${openK} / ${Object.keys(KANJI).length}</span>자</p></div>
   </section>`
 }
@@ -809,7 +805,6 @@ function kanjiView() {
   const seenAll = progress.seenKanji.filter(c => KANJI[c]).length
   return `${wordSeg('kanji')}
   <section class="banner">
-    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
   <div class="panel melist"><button class="merow" data-go="sori"><span><b>발음 공식</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
@@ -1145,7 +1140,7 @@ function correctionCardHTML() {
     return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
   }).join('')
   return `<div class="panel fixcard">
-    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${b.name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어요, 이 짝은 안 헷갈리네요' : '헷갈렸죠, 내일 다시 나와요') : '빈칸에 맞는 것은'}</b></div></div>
+    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">오늘의 교정</div><b>${done ? (done.ok ? '맞았어요' : '내일 다시 나와요') : '빈칸에 맞는 것은'}</b></div></div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
     ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
@@ -1501,7 +1496,7 @@ function stageDoneView() {
       <p>${qz.graduated ? (sc.id === 'high' ? '미묘한 일본어, 졸업' : `${sc.name} 졸업을 축하해요`) : passed ? `${st.name} 통과` : `${stageSize(st)}문제 중 ${passNeed(st)}개 이상 맞히면 통과예요`}</p>
       ${qz.stars ? `<div class="biggrade g${qz.stars}"><span>${gradeOf(qz.stars)}</span><small>${['', '통과', '하나 틀림', '모두 정답'][qz.stars]}</small></div>` : ''}
       <div class="stats">
-        <div class="stat"><b class="num">${qz.right} / ${total}</b><small>맞힌 문제</small></div>
+        <div class="stat"><b class="num">${qz.right} / ${qz.list.length}</b><small>맞힌 문제</small></div>
         <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
         <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
       </div>
@@ -1631,12 +1626,12 @@ function quizView() {
   const badNote = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
   const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
   const anyNu = q.choices.some(c => c.nu)
-  const wrongOf = i => q.choices[i].nu ? whys[i] + (q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
+  const wrongOf = i => q.choices[i].nu ? whys[i] + (q.choices[i].nu === 3 ? q.wrong : q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
   const wrongText = (real, i) => real && answered ? wrongOf(qz.picked) : i !== undefined ? wrongOf(i) : longWhy && !anyNu ? `${longWhy}<br>${q.wrong}` : q.wrong
   const fb = (good, real, gi) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu === 1 ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu === 3 ? '다른 낱말의 읽기예요' : real && q.choices[qz.picked] && q.choices[qz.picked].nu === 1 ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -1644,7 +1639,7 @@ function quizView() {
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
   <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
-    <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${answered ? `<span class="bghost" aria-hidden="true">${promptMain}</span><span>${say}</span>` : `<span>${promptMain}</span>`}</div></div>
+    <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
   </div>`
@@ -1671,9 +1666,8 @@ function quizDoneView() {
     <div class="done">
       ${perfect ? hanamaruSVG() : ''}
       ${mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'mascot')}
-      <p>${perfect ? '모두 맞혔어요' : qz.right >= total * 0.6 ? '잘했어요' : '한 번 더 해 봐요'}</p>
+      <p>${total}문제 중 ${qz.right}개 맞혔어요</p>
       <div class="stats">
-        <div class="stat"><b class="num">${qz.right} / ${total}</b><small>맞힌 문제</small></div>
         <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
         <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
       </div>
