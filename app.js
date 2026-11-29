@@ -79,15 +79,17 @@ function renderTone(freqs, { dur = 0.13, type = 'triangle', gap = 0.09, vol = 0.
 const SFX_DEF = {
   good: [[659, 988], { gap: 0.08 }],
   combo: [[659, 880, 1175], { gap: 0.07 }],
-  bad: [[247, 196], { type: 'sine', gap: 0.12, dur: 0.22, vol: 0.32 }],
+  bad: [[330, 262], { gap: 0.1, dur: 0.18, vol: 0.2 }],   // 틀린 소리가 맞은 소리보다 크지 않게
   done: [[523, 659, 784, 1047, 1319], { gap: 0.09, dur: 0.22 }],
-  tap: [[523], { dur: 0.05, vol: 0.12, type: 'sine' }],
-  stamp: [[110, 82], { type: 'sine', gap: 0.05, dur: 0.2, vol: 0.5 }],
+  tap: [[784], { dur: 0.06, vol: 0.2, type: 'sine' }],
+  stamp: [[440, 294, 220], { gap: 0.018, dur: 0.14, vol: 0.32 }],   // 휴대폰 스피커는 200Hz 아래를 거의 못 낸다
   open: [[392, 523, 659, 784, 1047, 1319], { gap: 0.075, dur: 0.26, vol: 0.26 }],
 }
-const SFX_URL = {}
+const SFX_URL = {}, SFX_EL = {}   // 소리마다 플레이어 하나를 두고 다시 쓴다 (누를 때마다 만들면 늦게 나고, 아이폰에서는 막히기도 한다)
 // 효과음 음량을 바꾸면 모든 효과음을 그 크기로 다시 만든다
 function buildSfx() {
+  for (const a of Object.values(SFX_EL)) a.pause()
+  for (const k in SFX_EL) delete SFX_EL[k]
   for (const u of Object.values(SFX_URL)) URL.revokeObjectURL(u)
   try { for (const [name, [f, o]] of Object.entries(SFX_DEF)) SFX_URL[name] = renderTone(f, o, progress.sfxVol ?? 1) } catch { /* 소리 없이 */ }
 }
@@ -96,8 +98,9 @@ buildSfx()
 function playSfx(name) {
   if (!progress.sound || !SFX_URL[name]) return
   try {
-    const a = new Audio(SFX_URL[name])
-    a.setAttribute('playsinline', '')
+    let a = SFX_EL[name]
+    if (!a) { a = SFX_EL[name] = new Audio(SFX_URL[name]); a.setAttribute('playsinline', ''); a.preload = 'auto' }
+    if (a.currentTime) a.currentTime = 0
     a.play().catch(() => {})
   } catch { /* 소리를 낼 수 없는 기기 */ }
 }
@@ -121,6 +124,8 @@ const TRACKS = [
 ]
 // 한 파일로 묶은 페이지(claude.ai 링크)에는 첫 곡만 들어 있다
 const TRACK_LIST = window.APP_AUDIO ? [0] : TRACKS.map((_, i) => i)
+const CAN_VOL = (() => { try { const a = new Audio(); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01 } catch { return false } })()
+const needWav = () => !CAN_VOL && (progress.musicVol ?? 1) !== 1
 let bgm = null, bgmURL = null, bgmRawURL = null, bgmPCM = null, bgmRate = 22050
 let trackNow = -1, trackLoading = 0, bgmWait = false   // bgmWait: 음량을 맞춘 파일이 준비되면 튼다
 // progress.track: 'all' = 모든 곡 차례로(섞어서), 숫자 = 그 곡만 반복
@@ -135,17 +140,17 @@ function nextTrackIndex() {
 // 곡 하나를 받아 준비한다 (play: 준비되면 이어서 틀지)
 function loadTrack(i, play, again) {
   const job = ++trackLoading
-  trackNow = i; bgmPCM = null; bgmWait = (progress.musicVol ?? 1) !== 1; bgmPlayAfter = play
+  trackNow = i; bgmPCM = null; bgmWait = needWav(); bgmPlayAfter = play
   const ready = blob => {
     if (job !== trackLoading) return
     if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
     if (bgmRawURL) URL.revokeObjectURL(bgmRawURL)
     bgmRawURL = bgmURL = URL.createObjectURL(blob)
     // 음량이 1이 아니면 원래 크기로 먼저 나오지 않게, 음량을 맞춘 파일이 준비된 뒤에 튼다 (아이폰은 volume을 무시한다)
-    bgmWait = (progress.musicVol ?? 1) !== 1
+    bgmWait = needWav()
     const raw = () => { if (job !== trackLoading || !bgmWait) return; bgmWait = false; if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
-    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = 1 } catch { /* 아이폰 */ } if (play && !document.hidden) bgm.play().catch(() => {}) } }
-    blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {}).then(raw)
+    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (play && !document.hidden) bgm.play().catch(() => {}) } }
+    if (!CAN_VOL) blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {}).then(raw)
     updateNowPlaying()
   }
   if (window.APP_AUDIO) {
@@ -162,7 +167,7 @@ async function decodeBgm(arrayBuf, job) {
   try {
     const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext
     if (!AC) return
-    const ctx = new AC(1, 1, 22050)
+    const ctx = new AC(1, 1, 32000)
     const audio = await new Promise((res, rej) => { const p = ctx.decodeAudioData(arrayBuf, res, rej); if (p && p.then) p.then(res, rej) })
     if (job !== trackLoading) return
     const n = audio.length, ch = audio.numberOfChannels, mono = new Float32Array(n)
@@ -174,6 +179,7 @@ async function decodeBgm(arrayBuf, job) {
 // 음량에 맞는 음악 파일로 바꾸고, 듣던 곳에서 이어서 튼다
 function rebuildBgm() {
   const vol = progress.musicVol ?? 1
+  if (CAN_VOL) { if (bgm) bgm.volume = vol; return }
   if (vol === 1 && bgmRawURL) { if (bgmURL !== bgmRawURL) { URL.revokeObjectURL(bgmURL); bgmURL = bgmRawURL } }
   else if (bgmPCM) {
     if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
@@ -199,7 +205,7 @@ function playBgm() {
   if (!progress.music) return
   try {
     if (!bgm) {
-      bgm = new Audio(); bgm.setAttribute('playsinline', '')
+      bgm = new Audio(); bgm.setAttribute('playsinline', ''); if (CAN_VOL) bgm.volume = progress.musicVol ?? 1
       bgm.addEventListener('ended', onTrackEnd)
       if (bgmURL && !bgmWait) bgm.src = bgmURL
     }
@@ -311,12 +317,14 @@ for (const id of ['kuro', 'shiro', 'mikan', 'moka', 'hachi', 'gin', 'tora', 'mar
 }
 // 중학교·고등학교 교복 (미케 포함 11마리)
 for (const id of ['mike', 'kuro', 'shiro', 'mikan', 'moka', 'hachi', 'gin', 'tora', 'maru', 'sabi', 'mofu'])
-  for (const o of ['mid', 'high']) IMAGES[`cat-${id}-${o}`] = IMAGES[`cat-${id}-${o}`] || `images/cat-${id}-${o}.webp`
+  for (const o of ['mid', 'high']) for (const m of ['', '-think', '-cheer', '-sad', '-party']) IMAGES[`cat-${id}-${o}${m}`] = IMAGES[`cat-${id}-${o}${m}`] || `images/cat-${id}-${o}${m}.webp`
 // 미케 그림 (포즈가 없으면 기본 모습)
+// 교복 표정 (기본 모습은 cat-이름-학교)
+const uniFace = (id, o, mood) => IMAGES[`cat-${id}-${o}-${mood}`] || IMAGES[`cat-${id}-${o}`]
 // 학년에 맞는 옷을 입은 고양이 그림
 function catFace(c, mood) {
   const o = outfit()
-  return o !== 'elem' && IMAGES[`cat-${c.id}-${o}`] ? IMAGES[`cat-${c.id}-${o}`] : c.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${c.id}-${mood}`] || catImage(c))
+  return o !== 'elem' && IMAGES[`cat-${c.id}-${o}`] ? uniFace(c.id, o, mood) : c.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${c.id}-${mood}`] || catImage(c))
 }
 // 단짝을 뺀 친구 가운데 먼저 사귄 n마리 (같은 반 친구)
 function classmates(n) { return CATS.filter(c => catOpen(c) && c.id !== buddy().id).slice(-n) }
@@ -324,9 +332,9 @@ function mascot(mood = 'mascot', cls = 'mascot') {
   // 단짝이 미케가 아니면 그 고양이가 나온다 (표정: think 생각, cheer 정답, sad 응원, party 축하)
   const b = typeof buddy === 'function' ? buddy() : { id: 'mike', name: '미케' }
   const o = typeof outfit === 'function' ? outfit() : 'elem'
-  const src = o !== 'elem' && IMAGES[`cat-${b.id}-${o}`] ? IMAGES[`cat-${b.id}-${o}`]
+  const src = o !== 'elem' && IMAGES[`cat-${b.id}-${o}`] ? uniFace(b.id, o, mood)
     : b.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${b.id}-${mood}`] || catImage(b))
-  return src ? `<img class="${cls}" src="${src}" alt="${b.name}" width="320" height="320">` : ''
+  return src ? `<img class="${cls}${o !== 'elem' ? ' uni' : ''}" src="${src}" alt="${b.name}" width="320" height="320">` : ''
 }
 const CHEERS = ['정답이에요', '잘했어요', '완벽해요', '좋아요, 그대로 가요', '역시 내 친구']
 const ENCOURAGE = ['괜찮아요, 다음엔 맞힐 거예요', '아깝다, 한 번 더 봐요', '틀려도 괜찮아요', '이제 기억했죠']
@@ -2308,6 +2316,7 @@ function setVol(kind, v, done) {
   if (kind === 'music') { if (on) progress.musicVol = v; progress.music = on }
   else { if (on) progress.sfxVol = v; progress.sound = on }
   updateTop()
+  if (kind === 'music' && CAN_VOL && bgm) { bgm.volume = v; if (!on) bgm.pause(); else if (bgm.paused && !document.hidden) playBgm() }
   if (!done) return
   saveProgress()
   if (kind === 'music') { if (on) { rebuildBgm(); playBgm() } else stopBgm() }

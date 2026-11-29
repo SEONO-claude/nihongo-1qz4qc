@@ -460,3 +460,12 @@ main .corkboard .panel { position: relative; margin: 0 0 24px; padding: 18px 16p
 .mockintro, .mockintro .gempty, .gempty.mockintro { padding-left: 16px; padding-right: 16px; }
 .mockintro > *, .mockintro p { margin-left: 0; padding-left: 0; }
 .mockintro ul { margin: 0; padding-left: 20px; }
+/* v97 교복 고양이: 키가 커서 상반신이 보이게 */
+.qcard .qhead .mascot.uni { width: 156px; height: 156px; margin: 0 -44px -78px -34px; }
+.qcard.tight .qhead .mascot.uni { width: 104px; height: 104px; margin: 0 -30px -54px -24px; }
+.qcard.tighter .qhead .mascot.uni { width: 60px; height: 60px; margin: 0 -16px -28px -14px; }
+.fixhead .fixcat.uni { width: 176px; height: 176px; margin: 0 -44px -88px -36px; }
+.ghero .mascot.uni, .questhead .mascot.uni { width: 214px; height: 214px; margin: 0 -50px -84px -40px; }
+.banner .bcat.uni { left: -32px; bottom: -78px; width: 208px; height: 208px; }
+.hero .hero-mascot:has(.uni) { left: -18px; width: 236px; bottom: -32px; }
+.hero .hero-mascot:has(.uni) .says { left: 190px; top: 78px; }
