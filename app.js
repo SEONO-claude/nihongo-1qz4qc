@@ -1630,16 +1630,18 @@ function quizView() {
   const sureNote = '바로 고른 답이라 더 눈여겨봐요 · 이따 한 번 더 나와요'
   const badNote = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
   const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
-  const wrongText = real => { const why = real && answered ? whys[qz.picked] : longWhy; return why ? `${why}<br>${q.wrong}` : q.wrong }
-  const fb = (good, real) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
+  const anyNu = q.choices.some(c => c.nu)
+  const wrongOf = i => q.choices[i].nu ? whys[i] + q.right : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
+  const wrongText = (real, i) => real && answered ? wrongOf(qz.picked) : i !== undefined ? wrongOf(i) : longWhy && !anyNu ? `${longWhy}<br>${q.wrong}` : q.wrong
+  const fb = (good, real, gi) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
-  const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot"><div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div><div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
+  const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
   <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
     <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}>${answered ? `<span class="bghost" aria-hidden="true">${promptMain}</span><span>${say}</span>` : `<span>${promptMain}</span>`}</div></div>

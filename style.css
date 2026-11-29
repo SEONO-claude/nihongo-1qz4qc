@@ -1358,3 +1358,7 @@ body.quizzing .quizbar ~ .qcard { min-height: calc(100dvh - 197px - env(safe-are
 .alltable td::before { content: attr(data-label); font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 .alltable td .end { display: inline; }
 body.quizzing .qcard { margin-bottom: 0; }
+/* ───── v90 뉘앙스 설명 ───── */
+.fbslot .feedback span.nuance { display: block; color: var(--ink); }
+.feedback .nuance [lang="ja"] { display: inline !important; }
+.fbslot .feedback span.nuance { margin-bottom: 4px; }

@@ -695,6 +695,11 @@ function gOrderOk(parts, alt, order) {
   const say = o => o.map(i => parts[i]).join('')
   return [parts.map((_, i) => i), ...alt].some(o => say(o) === say(order))
 }
+// 문장은 되지만 뜻이나 뉘앙스가 다른 보기의 설명 (data/nuance.js)
+function nuanceOf(key, x) {
+  const n = typeof NUANCE !== 'undefined' && NUANCE[key], t = n && n[x.replace(/\{([^|}]+)\|[^}]+\}/g, '$1')]
+  return t ? { nu: 1, why: `<span class="nuance">${t.replace(/([ぁ-ゖァ-ヺー一-龥々〜]+)/g, '<span lang="ja">$1</span>')}</span>` } : {}
+}
 function makeGrammarQuestion(qkey) {
   const [type, id, ex] = qkey.split(':')
   const g = grammarById(id)
@@ -710,7 +715,7 @@ function makeGrammarQuestion(qkey) {
       key: qkey,
       head: `<div class="gsent" lang="ja">${furi(e.jp.replace(/［[^［］]*］/, '<span class="blank">（　　）</span>'))}</div>`,
       prompt: `빈칸에 들어갈 말은 <span class="dim">· ${e.ko}</span>${lvTag}`,
-      choices: shuffle(picks.map(x => ({ html: furi(x), ok: x === ans }))),
+      choices: shuffle(picks.map(x => ({ html: furi(x), ok: x === ans, ...nuanceOf(qkey, x) }))),
       right: `${furi(g.pattern)} = ${g.meaning}`,
       wrong: `${furi(g.pattern)} = ${g.meaning}${diff}`,
       review: `<span class="jp" lang="ja">${gMark(e.jp)}</span><span class="dim">${e.ko}</span>`,
@@ -724,7 +729,7 @@ function makeGrammarQuestion(qkey) {
       key: qkey,
       head: `<div class="gsent" lang="ja">${furi(c.before)}<span class="blank">（　　）</span>${furi(c.after)}</div>`,
       prompt: `알맞은 형태는 <span class="dim">· ${cq.ko}</span>${lvTag}`,
-      choices: shuffle([c.ok, ...cq.bad].map(x => ({ html: furi(x), ok: x === c.ok }))),
+      choices: shuffle([c.ok, ...cq.bad].map(x => ({ html: furi(x), ok: x === c.ok, ...nuanceOf(qkey, x) }))),
       right: `${furi(g.pattern)} · ${g.connect}`,
       wrong: `${furi(g.pattern)} · 접속: ${g.connect}`,
       review: `<span class="jp" lang="ja">${furi(c.before)}<mark class="gmark">${furi(c.ok)}</mark>${furi(c.after)}</span><span class="dim">${cq.ko}</span>`,
