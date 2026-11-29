@@ -469,3 +469,13 @@ main .corkboard .panel { position: relative; margin: 0 0 24px; padding: 18px 16p
 .banner .bcat.uni { left: -32px; bottom: -78px; width: 208px; height: 208px; }
 .hero .hero-mascot:has(.uni) { left: -18px; width: 236px; bottom: -32px; }
 .hero .hero-mascot:has(.uni) .says { left: 190px; top: 78px; }
+/* v98 편입 */
+.mehead .lvchip [lang="ja"] { font-size: 13px; }
+.mehead p { line-height: 1.5; }
+.catsay { margin: 4px 0 8px; font: 400 17px/1.4 var(--round); color: var(--ink); }
+.gradphoto { margin: 12px 0 20px; padding: 10px 10px 6px; background: #fffdf8; border: 1.5px solid var(--edge); }
+.gp-scene { position: relative; aspect-ratio: 4 / 3; overflow: hidden; }
+.gp-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 50%; }
+.gp-cat { position: absolute; width: 34%; bottom: 22%; left: calc(var(--i) * 13.4% - 7%); }
+.gp-cat:nth-of-type(n+8) { bottom: -8%; left: calc((var(--i) - 6) * 17% - 2%); width: 40%; }
+.gradphoto figcaption { padding: 6px 0 2px; font: 400 18px/1.4 var(--round); color: #2e2722; text-align: center; }

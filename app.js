@@ -639,10 +639,10 @@ function homeView() {
     <span>${label}${n >= max ? check : ''}</span><span class="num">${Math.min(n, max)} / ${max}</span>
     <div class="bar"><i style="width:${Math.min(n, max) / max * 100}%"></i></div></div>`
   const away = daysAway(), dueN = dueKeys().length
-  const hello = away >= 3 ? '자리 맡아 뒀어요' : dueN ? `쪽지 시험 ${dueN}문제 남았어요` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었어요` : s >= 2 ? `이번 달 ${s}일 출석했어요` : '같이 공부해요'
+  const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
-  const main = fresh ? '<button class="btn pri" data-act="startPlace">실력 진단으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">수업 계속</button>'
-  const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">실력 진단</button>'
+  const main = fresh ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">수업 계속</button>'
+  const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
   return `
@@ -652,7 +652,7 @@ function homeView() {
       <div class="board">
         <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
-        <p>${!progress.placed && clearedCount() < 3 ? '12문제로 나에게 맞는 시작 학년을 찾아요' : lead}</p>
+        <p>${!progress.placed && clearedCount() < 3 ? '편입 시험 12문제로 들어갈 학년을 정해요' : lead}</p>
       </div>
       <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
       <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
@@ -696,9 +696,10 @@ function meView() {
   return `
   <div class="mehead">
     <img src="${catImage(b)}" alt="${b.name}" width="400" height="400">
-    <div><span class="lvchip">${rankName()}</span><h1>내 정보</h1>
-      <p>성적 수 <b class="num">${gradeCount(3)}</b>칸 · 출석 <b class="num">${s}</b>일 · <span class="nw">단짝 ${b.name}</span></p></div>
+    <div><span class="lvchip">미묘학교 <span lang="ja">微猫学校</span></span><h1>학생증</h1>
+      <p>${rankName()}<br>편입 ${enrolledText()}<br>성적 수 <b class="num">${gradeCount(3)}</b>칸 · 출석 <b class="num">${s}</b>일 · <span class="nw">단짝 ${b.name}</span></p></div>
   </div>
+  ${STAGES.every(x => stageCleared(x.id)) ? gradPhotoHTML() : ''}
   <div class="panel stampcard"><div class="eyebrow">출석부 <span class="num">· 이번 달 ${s}일</span></div>${cells ? `<div class="stampgrid">${cells}</div>` : ''}
     <div class="hint">카드를 보거나 문제를 풀면 그날 출석 도장이 찍혀요</div></div>
   ${growthHTML(true)}
@@ -1138,17 +1139,17 @@ function grammarView() {
 // ───── 단짝 고양이 ─────
 // 쓰다듬으면 하는 말 (성격마다 조금씩 다르게)
 const CAT_LINES = {
-  mike: ['헷갈리는 건 내가 기억해 둘게요', '한 교시만 하고 가요', '어제 틀린 거, 오늘은 맞힐 거예요', '같이 하면 금방이에요'],
-  kuro: ['흥, 오늘도 왔네요', '틀린 문제는 다 적어 뒀어요', '조금만 더 하면 수예요'],
-  shiro: ['천천히 해도 괜찮아요', '오늘 공부, 반짝반짝 빛났어요', '쉬었다 가도 돼요'],
-  mikan: ['한 판 더 가요', '정답 맞히면 점프할 거예요', '오늘 기운 넘쳐요'],
-  moka: ['헷갈리는 짝부터 정리해 봐요', '오늘은 복습부터 어때요', '차분히 하나씩요'],
-  hachi: ['달려 볼까요', '오늘도 한 바퀴 돌아요', '준비 운동은 끝났어요'],
-  gin: ['조용히, 꾸준히', '한 문제씩 쌓이고 있어요', '오늘도 수고했어요'],
-  tora: ['어려운 것도 덤벼 봐요', '틀려도 다시 하면 돼요', '오늘은 몇 개 맞힐까요'],
-  maru: ['조금만 하고 같이 쉬어요', '동글동글, 오늘도 한 교시', '졸리면 문제 하나만요'],
-  sabi: ['저, 저기… 같이 공부해요', '조용히 응원하고 있어요', '오늘도 와 줘서 고마워요'],
-  mofu: ['폭신하게 시작해 봐요', '천천히 와도 기다릴게요', '오늘 배운 거 꼭 안아 둘게요'],
+  mike: ['헷갈리는 건 내가 기억해 둘게', '한 교시만 하고 가자', '어제 틀린 거, 오늘은 맞힐걸', '같이 하면 금방이야'],
+  kuro: ['흥, 오늘도 왔네', '틀린 문제는 다 적어 뒀어', '조금만 더 하면 수야'],
+  shiro: ['천천히 해도 괜찮아', '느긋하게 읽어 보자', '쉬었다 가도 돼'],
+  mikan: ['한 판 더 하자', '맞히면 나 점프한다', '오늘 기운 넘쳐'],
+  moka: ['헷갈리는 짝부터 정리해 볼까', '오늘은 복습부터 어때', '차분히 하나씩'],
+  hachi: ['달려 볼까', '오늘도 한 바퀴 돌자', '준비 운동은 끝났어'],
+  gin: ['조용히, 꾸준히', '한 문제씩 쌓이고 있어', '오늘도 수고했어'],
+  tora: ['어려운 것도 덤벼 봐', '틀려도 다시 하면 돼', '오늘은 몇 개 맞힐까'],
+  maru: ['조금만 하고 같이 쉬자', '동글동글, 오늘도 한 교시', '졸리면 문제 하나만'],
+  sabi: ['저, 저기… 같이 공부할래?', '조용히 응원하고 있어', '오늘도 와 줘서 고마워'],
+  mofu: ['폭신하게 시작해 보자', '천천히 와도 기다릴게', '오늘 배운 거 꼭 안아 둘게'],
 }
 // 오늘의 교정: 날마다 헷갈리는 문법 짝 하나를 단짝이 문제로 내 준다 (홈에서 바로 풀기)
 function todayCorrection() {
@@ -1175,7 +1176,7 @@ function correctionCardHTML() {
     return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
   }).join('')
   return `<div class="panel fixcard">
-    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${b.name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어요, 이 짝은 안 헷갈리네요' : '헷갈렸죠, 내일 다시 나와요') : '빈칸에 맞는 것은'}</b></div></div>
+    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${b.name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어, 이 짝은 안 헷갈리네' : '헷갈렸지, 내일 또 나와') : '빈칸에 뭐가 들어갈까'}</b></div></div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
     ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
@@ -1186,7 +1187,7 @@ function buildFixQuiz() {
   const keys = GRAMMAR.filter(g => isOpen('grammar', g.level) && (g.similar || []).length).flatMap(g => g.examples.map((x, i) => x.jp.includes('［') && gfPicks(g, i) ? `gf:${g.id}:${i}` : null).filter(Boolean))
   return pickKeys(progress.wrongGrammar, keys).map(k => { const q = makeGrammarQuestion(k); q.mode = 'grammar'; return q })
 }
-// 실력 진단(월반 시험): 단계마다 한자 1 + 문법 1, 맞힌 비율로 건너뛸 단계를 정한다
+// 편입 시험(편입 시험): 단계마다 한자 1 + 문법 1, 맞힌 비율로 건너뛸 단계를 정한다
 const PLACE_TIERS = [
   { kanji: 2, lv: 'N5', to: 'e3', label: '초등학교 3학년 1학기' },
   { kanji: 4, lv: 'N4', to: 'e5', label: '초등학교 5학년 1학기' },
@@ -1230,15 +1231,24 @@ function applyPlacement(qz) {
   checkBadges(); saveProgress()
   return { label: t.label, skipped }
 }
+// 편입한 날: 처음 공부한 날 (기록이 없으면 앱을 처음 연 날)
+function enrolledText() {
+  if (!progress.enrolled) { progress.enrolled = [...(progress.studyDays || [])].sort()[0] || todayStr(); saveProgress() }
+  const [y, m, d] = progress.enrolled.split('-').map(Number); return `${y}년 ${m}월 ${d}일`
+}
+// 졸업 사진: 반 친구 11마리
+function gradPhotoHTML() {
+  return `<figure class="gradphoto"><div class="gp-scene"><img class="gp-bg" src="${IMAGES.kanji}" alt="">${CATS.map((c, i) => `<img class="gp-cat" style="--i:${i}" src="${uniFace(c.id, 'high', i % 3 === 1 ? 'cheer' : i % 3 === 2 ? 'party' : 'mascot')}" alt="${c.name}">`).join('')}</div><figcaption>미묘학교 졸업 사진</figcaption></figure>`
+}
 function placeDoneView(qz) {
   const p = qz.place, [school, ...rest] = p.label.split(' ')
   const list = qz.missed.length ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${qz.missed.map(q => `<div class="row wrongrow">${q.review}</div>`).join('')}` : ''
   return `<div class="panel">
     <div class="placedone">${mascot('cheer')}
-      <small>${qz.list.length}문제 중 ${qz.right}개 정답 · 시작할 학기</small>
+      <small>${qz.list.length}문제 중 ${qz.right}개 정답 · 편입할 학기</small>
       <h1><span>${school}</span> <span>${rest.join(' ')}</span></h1>
       <p>${p.skipped ? `앞의 ${p.skipped}칸은 통과로 했어요<br>성적은 「미」, 다시 봐서 올릴 수 있어요` : '처음부터 차근차근 시작해요'}</p>
-      <button class="btn pri" data-act="questContinue">여기서 시작</button>
+      <button class="btn pri" data-act="questContinue">이 학기로 편입하기</button>
       <button class="btn" data-go="home">홈으로</button>
     </div>
     ${rewardsHTML(qz)}${list}
@@ -1298,7 +1308,7 @@ function reviewCardHTML() {
   const tomorrow = all.filter(r => r.due === todayStr(1)).length
   return `<div class="panel challenge rvcard${due ? ' due' : ''}"><div class="eyebrow">쪽지 시험${sure ? ` <span class="num">· 잘못 알던 답 ${sure}</span>` : ''}</div>
     <div class="chbig"><b class="num">${due}</b><span>${due ? '오늘 볼 문제' : tomorrow ? `내일 ${tomorrow}문제가 나와요` : '오늘 볼 문제'}</span></div>
-    <div class="memlv"><span class="w">약함 ${lv[0]}</span><span class="m">보통 ${lv[1]}</span><span class="s">강함 ${lv[2]}</span></div>
+    <div class="memlv"><span class="w">미묘 ${lv[0]}</span><span class="m">거의 ${lv[1]}</span><span class="s">확실 ${lv[2]}</span></div>
     <button class="btn pri" data-act="startReview" ${due ? '' : 'disabled'}>${due ? '쪽지 시험 보기' : '오늘은 다 봤어요'}</button>
     <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 네 번 내리 맞히면 끝나요</p></div>`
 }
@@ -1495,7 +1505,7 @@ function questView() {
   ${schools}
   <section class="panel catbox">
     <div class="hd">고양이 친구들<span class="num">${CATS.filter(catOpen).length} / ${CATS.length}</span></div>
-    <p class="cathint">친구를 누르면 단짝이 돼요 · 단짝은 홈과 수업에서 함께해요</p>
+    <p class="cathint">친구를 누르면 단짝이 돼요 · 이름 아래는 그 친구가 자주 헷갈리는 것</p>
     <div class="cats">${CATS.map(catCard).join('')}</div>
   </section>
   <section class="panel badgebox">
@@ -1514,7 +1524,7 @@ function stageDoneView() {
     <div class="diploma">
       <div class="dtitle" lang="ja">卒業証書</div>
       <div class="dname">졸업장</div>
-      <p>위 학생은 ${sc.name} 일본어 과정을<br>모두 마쳤으므로 이 졸업장을 드립니다</p>
+      <p>위 학생은 미묘학교 ${sc.name} 과정을<br>모두 마쳤으므로 이 졸업장을 드립니다</p>
       <div class="dfoot"><span>${new Date().toLocaleDateString('ko-KR')}</span><span class="hanko" lang="ja">卒</span></div>
     </div>
     <div class="actions"><button class="btn" data-act="reportCard" data-school="${sc.id}">성적표 저장 · 공유</button></div>` : ''
@@ -1528,12 +1538,13 @@ function stageDoneView() {
     <div class="done${passed ? '' : ' fail'}">
       ${qz.right === total ? hanamaruSVG() : ''}
       ${mascot(qz.graduated ? 'party' : passed ? 'cheer' : 'sad')}
-      <p>${qz.graduated ? (sc.id === 'high' ? '미묘한 일본어, 졸업' : `${sc.name} 졸업을 축하해요`) : passed ? `${st.name} 통과` : `${stageSize(st)}문제 중 ${passNeed(st)}개 이상 맞히면 통과예요`}</p>
+      <p>${qz.graduated ? (sc.id === 'high' ? '미묘학교 졸업을 축하해요' : `${sc.name} 졸업을 축하해요`) : passed ? `${st.name} 통과` : `${stageSize(st)}문제 중 ${passNeed(st)}개 이상 맞히면 통과예요`}</p>
       ${qz.stars ? `<div class="biggrade g${qz.stars}"><span>${gradeOf(qz.stars)}</span><small>${['', '통과', '하나 틀림', '모두 정답'][qz.stars]}</small></div>` : ''}
       <div class="stats">
         <div class="stat"><b class="num">${qz.right} / ${qz.list.length}</b><small>맞힌 문제</small></div>
         <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
         <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
+        ${kindStat(qz)}
       </div>
     </div>
     ${(tm => tm.n && !st.boss ? `<div class="surefixed"><b class="num">${tm.met} / ${tm.n}</b><span>이 학기 한자 가운데 맞혀 본 것</span></div>` : '')(termMet(st))}
@@ -1541,6 +1552,7 @@ function stageDoneView() {
     ${againHTML(qz)}
     ${qz.levelUp ? `<div class="levelup"><span class="lvbig">진급</span><span>${rankName()}</span></div>` : ''}
     ${diploma}
+    ${qz.graduated && sc.id === 'high' ? gradPhotoHTML() : ''}
     ${qz.graduated && sc.id !== 'high' ? `<div class="newcat grow"><div class="eyebrow">${sc.id === 'elem' ? '중학생이 됐어요' : '고등학생이 됐어요'}</div>
       <img src="${catImage(buddy())}" alt="${buddy().name}" width="400" height="400">
       <b>${buddy().name}도 ${sc.id === 'elem' ? '중학교' : '고등학교'} 교복으로 갈아입었어요</b><small>친구들 모두 함께 자랐어요</small></div>` : ''}
@@ -1557,7 +1569,7 @@ function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
     const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
-      hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
+      hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '미묘학교', '편입 시험', '12문제로 들어갈 학년 정하기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" ${state.quizMode === 'friend' ? 'data-act="subExit"' : 'data-go="home"'} aria-label="${state.quizMode === 'friend' ? '발음 공식으로' : '홈으로'}">${icon('left')}</button>`}
       <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
@@ -1658,7 +1670,10 @@ function quizView() {
   const canUnsure = !qz.again && !NO_AGAIN.includes(state.quizMode)
   const unsureHTML = real => !canUnsure ? '' : `<button class="unsure${real && qz.unsure ? ' on' : ''}" data-act="unsure" ${real ? `aria-pressed="${!!qz.unsure}"` : 'tabindex="-1"'}>${real && qz.unsure ? '내일 쪽지 시험에 넣었어요' : '긴가민가했어요'}</button>`
   const sureNote = '바로 고른 답이라 더 눈여겨봐요 · 이따 한 번 더 나와요'
-  const badNote = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
+  const missKind = answered && !ok ? errKind(q, qz.picked) : null, smallMiss = ['kuro', 'shiro', 'mikan'].includes(missKind)
+  const kindCat = missKind ? CATS.find(c => c.id === missKind) : null, kindNow = kindCat && catOpen(kindCat) ? kindCat : null
+  const badNote0 = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
+  const badNote = real => real && kindNow && !qz.again && !qz.sureWrong && !NO_AGAIN.includes(state.quizMode) ? `${kindNow.name}도 여기서 헷갈렸어 · 이따 한 번 더 나와요` : badNote0(real)
   const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
   const anyNu = q.choices.some(c => c.nu)
   const wrongOf = i => q.choices[i].nu ? whys[i] + (q.choices[i].nu === 3 ? q.wrong : q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
@@ -1666,7 +1681,7 @@ function quizView() {
   const fb = (good, real, gi) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu === 3 ? '다른 낱말의 읽기예요' : real && q.choices[qz.picked] && q.choices[qz.picked].nu === 1 ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu === 3 && !smallMiss ? '다른 낱말의 읽기예요' : real && q.choices[qz.picked] && q.choices[qz.picked].nu === 1 ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : real && smallMiss ? '미묘해요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -1674,7 +1689,7 @@ function quizView() {
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
   <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
-    <div class="qhead">${mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
+    <div class="qhead">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
   </div>`
@@ -1686,6 +1701,11 @@ function spentTime(qz) {
   const s = Math.max(1, Math.round((qz.t1 - (qz.t0 || qz.t1)) / 1000))
   return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`
 }
+// 이번에 가장 많이 틀린 종류 (두 번 이상)
+function topKind(qz) { const a = Object.entries(qz.kinds || {}).sort((x, y) => y[1] - x[1])[0]; return a && a[1] >= 2 ? a[0] : null }
+function kindStat(qz) { const k = topKind(qz); return k ? `<div class="stat"><b>${CAT_ROLE[k].label}</b><small>많이 헷갈린 것</small></div>` : '' }
+function catSwap(html, c, mood) { return html.replace(/src="[^"]*"/, () => `src="${catFace(c, mood)}"`).replace(/alt="[^"]*"/, () => `alt="${c.name}"`) }
+function kindMascot(qz, mood) { const c = CATS.find(x => x.id === topKind(qz)); return c && catOpen(c) ? catSwap(mascot(mood), c, mood) : mascot(mood) }
 function quizDoneView() {
   const qz = state.quiz
   if (qz.place) return placeDoneView(qz)
@@ -1700,11 +1720,12 @@ function quizDoneView() {
   <div class="panel">
     <div class="done">
       ${perfect ? hanamaruSVG() : ''}
-      ${mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'sad')}
+      ${perfect || !topKind(qz) ? mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'sad') : kindMascot(qz, qz.right >= total * 0.6 ? 'mascot' : 'sad')}
       <p>${total}문제 중 ${qz.right}개 맞혔어요</p>
       <div class="stats">
         <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
         <div class="stat"><b class="num">${spentTime(qz)}</b><small>걸린 시간</small></div>
+        ${kindStat(qz)}
       </div>
     </div>
     ${qz.mock ? mockResultHTML(qz.mock) : ''}
@@ -1819,7 +1840,7 @@ function soundScoreHTML() {
 
 // ───── 다시 풀기: 틀린 문제를 그 수업 안에서 한 번 더 ─────
 // 정답을 한 번 보는 것만으로는 금방 되돌아간다. 설명을 본 뒤 스스로 다시 맞혀 보게 한다.
-// 점수·성적·쪽지 시험 날짜·마스터에는 영향을 주지 않는다. 실력 진단과 모의고사에는 없다
+// 점수·성적·쪽지 시험 날짜·마스터에는 영향을 주지 않는다. 편입 시험과 모의고사에는 없다
 const NO_AGAIN = ['place', 'mock']
 function startAgain(qz) {
   if (NO_AGAIN.includes(state.quizMode) || !qz.missed.length) return false
@@ -1978,6 +1999,7 @@ function pick(i) {
     qz.combo = 0; qz.comboPop = false
     qz.say = pickOne(ENCOURAGE)
     qz.missed.push(q)
+    { const k = errKind(q, i); if (k) (qz.kinds || (qz.kinds = {}))[k] = (qz.kinds[k] || 0) + 1 }
     if (!progress[wrong].includes(q.key)) progress[wrong].push(q.key)
   }
   saveProgress()
@@ -2396,7 +2418,7 @@ function showOpening() {
     </div>
     <h1 class="op-title">${[...title].map((c, i) => c === ' ' ? '<span class="sp"> </span>' : `<span style="--i:${i}">${c}</span>`).join('')}</h1>
     <p class="op-tag">뜻은 알죠. 읽는 법만 고쳐요</p>
-    <p class="op-sub"><span class="lvchip">${rankName()}</span>${s >= 2 ? `<span class="op-streak">이번 달 ${s}일 출석</span>` : ''}</p>
+    <p class="op-sub"><span class="lvchip">미묘학교 ${!progress.placed && clearedCount() === 0 ? '편입생' : rankName()}</span>${s >= 2 ? `<span class="op-streak">이번 달 ${s}일 출석</span>` : ''}</p>
     <div class="op-btns"><button class="btn pri op-start" data-snd="on">소리 켜고 시작</button><button class="btn op-quiet" data-snd="off">조용히 시작</button></div>`
   document.body.appendChild(el)
   document.documentElement.classList.add('opening')

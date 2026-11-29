@@ -724,10 +724,10 @@ function gOrderOk(parts, alt, order) {
   const say = o => o.map(i => parts[i]).join('')
   return [parts.map((_, i) => i), ...alt].some(o => say(o) === say(order))
 }
-// 문장은 되지만 뜻이나 뉘앙스가 다른 보기의 설명 (data/nuance.js)
+// 문장은 되지만 뜻이나 뉘앙스가 다른 보기의 설명 (data/nuance.js). 앞에 !가 붙은 것은 틀린 말이라 이유만 알려 준다
 function nuanceOf(key, x) {
   const n = typeof NUANCE !== 'undefined' && NUANCE[key], t = n && n[x.replace(/\{([^|}]+)\|[^}]+\}/g, '$1')]
-  return t ? { nu: 1, why: `<span class="nuance">${t.replace(/([ぁ-ゖァ-ヺー一-龥々〜]+)/g, '<span lang="ja">$1</span>')}</span>` } : {}
+  return t ? { nu: t[0] === '!' ? 2 : 1, why: `<span class="nuance">${t.replace(/^!/, '').replace(/([ぁ-ゖァ-ヺー一-龥々〜]+)/g, '<span lang="ja">$1</span>')}</span>` } : {}
 }
 function makeGrammarQuestion(qkey) {
   const [type, id, ex] = qkey.split(':')

@@ -80,12 +80,51 @@ function catImage(c, o = outfit()) {
 }
 // "초등학교 3학년 통과"
 function catHint(c) { const st = STAGES[stageIndex(c.at)]; return `${schoolOf(st.school).name} ${st.name} 통과` }
+// 반 친구마다 자주 헷갈리는 것 하나 (이름의 뜻과 이어진다)
+const CAT_ROLE = {
+  mike: { label: '읽기가 여러 개', say: '읽는 법이 여러 개면 늘 고민돼' },
+  kuro: { label: '탁음', say: '흐린 소리인지 맑은 소리인지 자꾸 헷갈려' },
+  shiro: { label: '장음', say: '길게 읽는 소리를 자꾸 놓쳐' },
+  mikan: { label: '작은 っ', say: '통통 뛰다가 멈출 데서 못 멈춰' },
+  moka: { label: '닮은 한자', say: '생김새가 닮으면 섞여 보여' },
+  hachi: { label: '숫자와 날짜', say: '이름이 8인데 날짜에는 약해' },
+  gin: { label: '음독과 훈독', say: '어느 쪽으로 읽을지 늘 갈려' },
+  tora: { label: '특수 읽기', say: '통째로 읽는 낱말은 만만치 않아' },
+  maru: { label: '조사', say: '문장 이음매에서 꼭 졸려' },
+  sabi: { label: '닮은 문법', say: '뜻이 비슷하면… 자신이 없어' },
+  mofu: { label: '의성어', say: '소리 흉내 낱말은 다 폭신하게 들려' },
+}
+const KIND_KANA = x => /^[ぁ-ゖー]+$/.test(x)
+const kindPlain = h => String(h).replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '').trim()
+// 틀린 답이 어떤 종류의 헷갈림인지 → 그 종류를 맡은 고양이
+function errKind(q, i) {
+  const k = q.key || '', c = q.choices && q.choices[i], okC = q.choices && q.choices.find(x => x.ok)
+  if (/^g[abcfjo]:/.test(k)) { const g = GRAMMAR.find(x => x.id === k.split(':')[1]); return g && g.theme === '조사' ? 'maru' : 'sabi' }
+  if (!c || !okC) return null
+  if (/^n[mw]:/.test(k)) return 'hachi'
+  if (/^om:/.test(k)) return 'mofu'
+  if (/^m:/.test(k)) return 'moka'
+  const a = kindPlain(okC.html), b = kindPlain(c.html)
+  if (!KIND_KANA(a) || !KIND_KANA(b) || /^(t[wmb]|fk|hg):/.test(k)) return null
+  const w = kindPlain(q.head || '')
+  if (!/[一-龥]/.test(w)) return null
+  const clear = x => x.normalize('NFD').replace(/[\u3099\u309a]/g, '')
+  const short = x => x.replace(/([おこそとのほもよろごぞどぼぽょゅうくすつぬふむゆるぐずぶぷ])う/g, '$1').replace(/([えけせてねへめれげぜでべぺ])い/g, '$1').replace(/([あかさたなはまやらわがざだばぱゃ])あ/g, '$1').replace(/([いきしちにひみりぎじびぴ])い/g, '$1').replace(/([おこそとのほもよろごぞどぼぽょ])お/g, '$1')
+  if (clear(a) === clear(b)) return 'kuro'
+  if (short(a) === short(b)) return 'shiro'
+  const small = x => x.replace(/[っつくちき]/g, '')
+  if (a.includes('っ') !== b.includes('っ') && small(a) === small(b)) return 'mikan'
+  const sa = readSegs(w, a), sb = readSegs(w, b)
+  if (!sa && [...w].filter(x => /[一-龥]/.test(x)).length >= 2) return 'tora'
+  if (sa && sb && sa.some((g, n) => sb[n] && g.t !== sb[n].t)) return 'gin'
+  return sa && sb ? 'mike' : null
+}
 function catCard(c) {
   const open = catOpen(c), on = buddy().id === c.id
   return `<button class="catcard${open ? '' : ' locked'}${on ? ' on' : ''}" ${open ? `data-act="setBuddy" data-id="${c.id}"` : 'disabled'} aria-label="${open ? `${c.name} 단짝으로` : `잠김 · ${catHint(c)}`}">
     <img src="${catImage(c)}" alt="" width="400" height="400">
     ${on ? '<span class="buddytag">단짝</span>' : ''}
-    <b>${open ? c.name : '???'}</b><small>${open ? c.kind : catHint(c)}</small></button>`
+    <b>${open ? c.name : '???'}</b><small>${open ? CAT_ROLE[c.id].label : catHint(c)}</small></button>`
 }
 
 // ───── 배지 ─────
@@ -141,7 +180,7 @@ function rewardsHTML(qz) {
   return `<div class="rewards">
     ${c ? `<div class="newcat"><div class="eyebrow">새 친구가 생겼어요</div>
       <img src="${catImage(c)}" alt="${c.name}" width="400" height="400">
-      <b>${c.name} <span lang="ja">${c.jp}</span></b><small>${c.kind}</small>
+      <b>${c.name} <span lang="ja">${c.jp}</span></b><small>${c.kind}</small><p class="catsay">「${CAT_ROLE[c.id].say}」</p>
       ${buddy().id === c.id ? '<span class="buddytag">단짝</span>' : `<button class="btn" data-act="setBuddy" data-id="${c.id}">단짝으로 정하기</button>`}</div>` : ''}
     ${un.length ? `<div class="newopen"><div class="eyebrow">새로 열렸어요</div>
       <ul>${un.map((u, i) => `<li style="--d:${600 + i * 180}ms"><span class="ktag ${u.kind}">${{ stage: '학기', kanji: '한자', verb: '동사', grammar: '문법', cat: '친구' }[u.kind]}</span>${u.label}</li>`).join('')}</ul></div>` : ''}
