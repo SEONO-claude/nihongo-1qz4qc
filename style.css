@@ -1222,7 +1222,7 @@ body:not(.quizzing) .sndbtns { display: none; }
 .merow span [lang="ja"], .merow span .bs { display: inline; }
 .hscard .hscs { letter-spacing: 0.04em; }
 /* ───── v77 한자 소리 코너 ───── */
-.tabbar { grid-template-columns: repeat(6, 1fr); padding-left: 4px; padding-right: 4px; }
+.tabbar { grid-template-columns: repeat(3, 1fr); padding-left: 12px; padding-right: 12px; }
 .tabbar button { padding-left: 0; padding-right: 0; }
 .sorihero { background: var(--leaf-t); }
 .sorihero p { line-height: 1.5; }
@@ -1257,3 +1257,32 @@ body:not(.quizzing) .sndbtns { display: none; }
 .soripick .hscard { margin: 0; }
 .merow em { font-style: normal; font-size: 13px; color: var(--ink-3); flex: none; margin-right: 6px; }
 .merow em.ok { color: var(--red-ink); }
+.stgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; text-align: left; }
+.stcard .icon { width: 26px; height: 26px; margin-bottom: 4px; fill: none; stroke: var(--pri-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.stcard b { font-family: var(--round); font-weight: 400; font-size: 19px; }
+.stcard span { font-size: 13px; color: var(--ink-2); }
+.stcard small { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+.stcard .bar { width: 100%; }
+.stcard .bar i { background: var(--pri); }
+.backstudy { display: flex; align-items: center; gap: 2px; min-height: 44px; margin: -14px 0 2px -4px; padding: 0 8px 0 0; border: 0; background: none; color: var(--ink-2); font-family: var(--round); font-size: 15px; }
+.backstudy .icon { width: 20px; height: 20px; }
+.fno { font-size: 13px; color: var(--pri-ink); margin-right: 6px; }
+.hsword .hsfr { color: var(--red-ink); }
+.sorigrid { grid-auto-flow: row dense; }
+.sorigrid span { line-height: 1.35; }
+.sorigrid i { margin-left: 0; font-size: 14px; opacity: 0.85; }
+.soripick { scroll-margin: 80px 0 120px; }
+.melist .merow b [lang="ja"] { font-size: 17px; color: inherit; }
+.melist .merow b .fno { display: inline; font-size: 13px; color: var(--pri-ink); margin-right: 8px; }
+.gq.hgq { font-size: 38px; line-height: 1.5; }
+.hgans { font-weight: 400; font-size: 18px; color: var(--red-ink); }
+.hscard .hscs, .sndrow > [lang="ja"] { letter-spacing: 0.12em; word-break: break-all; }
+.hscard em { font-size: 12px; text-align: right; }
+.hsalt, .hsnone { margin: 0; padding: 2px 20px 6px; }
+.hsword small { text-wrap: balance; }
+.hgwhy { display: block; }
+.hgwhy, .hgwhy span { word-break: keep-all; }
+.soundhead .nw, .soundhead .nw span { white-space: nowrap; }
+.feedback .hgwhy span, .feedback .hgwhy b { display: inline !important; }
+[data-view="quiz"] .sndrow > span:first-child { min-width: 36px; }

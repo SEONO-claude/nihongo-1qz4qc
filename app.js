@@ -438,10 +438,12 @@ function quizBusy() {
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
 const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori']
+const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
   if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
-  if (!fromHistory && view !== state.view) history.pushState({ v: view }, '')
+  if (!fromHistory && view !== state.view) history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: view }, '')
   state.view = view
+  if (STUDY[view] && progress.lastStudy !== view) { progress.lastStudy = view; saveProgress() }
   state.kanji = null
   if (view === 'quiz') {
     // 메뉴로 퀴즈에 오면 퀘스트 지도부터 (스테이지 중이었으면 그만둠)
@@ -458,6 +460,9 @@ window.addEventListener('popstate', e => {
   const overlay = document.querySelector('.rcover, #soundpanel')
   if (overlay) { overlay.remove(); history.pushState({ v: state.view }, ''); return }
   const s = e.state || { v: 'home' }
+  // 이미 나온 수업의 기록은 건너뛴다
+  if (s.sub && state.view !== 'quiz') { history.back(); return }
+  if (s.v === 'sori' && state.view === 'quiz' && ['sound', 'friend', 'hansori'].includes(state.quizMode)) state.soriTab = state.quizMode === 'hansori' && state.hsId === 'all' ? state.soriTab : 'learn'
   if (state.view === 'talk' && state.talkScene && s.v === 'talk' && !s.scene) { state.talkScene = null; render(); return }
   if (s.v === 'quiz' && state.view === 'quiz' && SPECIAL.includes(state.quizMode)) {
     if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz' }, ''); return }
@@ -509,7 +514,7 @@ function phraseChunks(html) {
 }
 function wrapPhrases(root) {
   for (const el of root.querySelectorAll('[lang="ja"]')) {
-    if (el.closest('.masu-row, .opool, .oline, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
+    if (el.closest('.masu-row, .opool, .oline, .hscs, .sndrow, .hssub, .hgq, .hgans, .hgwhy, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
     const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'svg' ? 0 : x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
     if (n < 7) continue
     const marks = [...el.querySelectorAll(':scope > svg')]   // 정답 동그라미는 떼었다가 다시 붙인다
@@ -520,11 +525,11 @@ function wrapPhrases(root) {
 }
 
 function render() {
-  const navV = ['conj', 'kanji'].includes(state.view) ? 'cards' : state.view
+  const navV = state.view in STUDY ? 'study' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
   app.dataset.view = state.view
-  app.innerHTML = VIEWS[state.view]()
+  app.innerHTML = (STUDY[state.view] && !state.kanji && !(state.view === 'talk' && state.talkScene) ? `<button class="backstudy" data-go="study">${icon('left')}자습실</button>` : '') + VIEWS[state.view]()
   wrapPhrases(app)
   fitQuestion()
   // 한 번만 보여 줄 움직임은 그린 뒤 끈다
@@ -782,7 +787,7 @@ function kanjiView() {
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
-  <div class="panel melist"><button class="merow" data-go="sori"><span><b>한자 소리</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
+  <div class="panel melist"><button class="merow" data-go="sori"><span><b>발음 공식</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
   <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
   ${state.kanji && KANJI[state.kanji] ? `<div class="panel" id="kdetail">${kanjiInfo(state.kanji)}</div>` : ''}
@@ -1496,10 +1501,10 @@ const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-
 function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
-    const H = { sound: ['pink', '한국 소리로 읽기', SL ? SL.name : `받침 규칙 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
-      hansori: ['leaf', '한자 소리', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
+    const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 규칙 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
+      hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
-      ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="${state.quizMode === 'friend' ? 'sori' : 'home'}" aria-label="${state.quizMode === 'friend' ? '한자 소리로' : '홈으로'}">${icon('left')}</button>`}
+      ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" ${state.quizMode === 'friend' ? 'data-act="subExit"' : 'data-go="home"'} aria-label="${state.quizMode === 'friend' ? '발음 공식으로' : '홈으로'}">${icon('left')}</button>`}
       <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
   }
   if (state.quizMode === 'stage') {
@@ -1654,7 +1659,7 @@ function quizDoneView() {
     ${qz.fixedSure ? `<div class="surefixed"><b class="num">${qz.fixedSure}개</b><span>잘못 알던 답을 이번에 고쳤어요</span></div>` : ''}
     ${rewardsHTML(qz)}
     ${list}
-    <div class="actions"><button class="btn pri" data-act="restartQuiz">${state.quizMode === 'mini' ? '5문제 더' : '다시 풀기'}</button>${['hansori', 'friend'].includes(state.quizMode) ? '<button class="btn" data-go="sori">한자 소리로</button>' : '<button class="btn" data-go="home">홈으로</button>'}</div>
+    <div class="actions"><button class="btn pri" data-act="restartQuiz">${state.quizMode === 'mini' ? '5문제 더' : '다시 풀기'}</button>${['hansori', 'friend'].includes(state.quizMode) ? (state.quizMode === 'hansori' && state.hsId !== 'all' && hsBest(state.hsId) >= 8 && hsNext().id !== state.hsId && hsBest(hsNext().id) < 8 ? `<button class="btn" data-act="hsOpen" data-id="${hsNext().id}">다음 공식</button>` : '') + '<button class="btn" data-act="toSori">발음 공식으로</button>' : '<button class="btn" data-go="home">홈으로</button>'}</div>
   </div>`
 }
 
@@ -1742,7 +1747,7 @@ function soundDoneView(qz) {
       <div class="sndscore"><div><b class="num">${me.pre}</b><small>배우기 전 / ${SOUND_TEST}</small></div><i aria-hidden="true">→</i><div><b class="num">${z.right}</b><small>배운 뒤 / ${z.n}</small></div></div>
       <p>${line}<br>연습은 ${prac}문제 중 ${qz.right}개를 맞혔어요</p>
       <button class="btn pri" data-act="soundList">다른 받침 배우기</button>
-      <button class="btn" data-go="home">홈으로</button></div>
+      <button class="btn" data-act="toSori">발음 공식으로</button></div>
     ${againHTML(qz)}${rewardsHTML(qz)}
     <div class="row">확인 문제의 답이에요</div>
     ${z.list.map(x => `<div class="row wrongrow">${x.q.review}<span class="dim">${x.ok ? '맞음' : '틀림'} · ${x.q.right}</span></div>`).join('')}</div>`
@@ -1752,7 +1757,7 @@ function soundScoreHTML() {
   const a = Object.values(progress.rules || {}).filter(x => x.post !== undefined)
   if (!a.length) return ''
   const n = a.length * SOUND_TEST, pre = a.reduce((t, x) => t + x.pre, 0), post = a.reduce((t, x) => t + x.post, 0)
-  return `<div class="panel growcard"><div class="eyebrow">한국 소리로 읽기 <span class="num">· ${a.length} / ${SOUND.length}</span></div>
+  return `<div class="panel growcard"><div class="eyebrow">받침 공식 <span class="num">· ${a.length} / ${SOUND.length}</span></div>
     <p class="growline">처음 보는 낱말 ${n}개 중<br>배우기 전 <b class="num">${pre}</b>개 → 배운 뒤 <b class="num">${post}</b>개</p></div>`
 }
 
@@ -1912,7 +1917,24 @@ function pick(i) {
 }
 
 // ───── 이벤트 ─────
-const VIEWS = { sori: soriView, me: meView, home: homeView, kanji: kanjiView, cards: cardsView, conj: conjView, grammar: grammarView, talk: talkView, quiz: quizPage }
+// ───── 자습실: 수업과 따로 골라서 하는 공부 ─────
+function studyView() {
+  const last = STUDY[progress.lastStudy] ? progress.lastStudy : '', g = hsNext(), done = HS_GROUPS.filter(x => hsBest(x.id) >= 8).length + Object.values(progress.rules || {}).filter(x => x.post !== undefined).length, seenK = progress.seenKanji.filter(c => KANJI[c]).length
+  const ic = { sori: '<path d="M5 7h8 M5 17h8 M17 5l3 3-3 3 M17 13l3 3-3 3 M5 12h15"/>', cards: '<path d="M4 5h7v14H4z M13 5h7v14h-7z"/>', grammar: '<path d="M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01"/>', talk: '<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5z"/>' }
+  ic.sori = '<path d="M4 8h13 M13.5 4.5L17 8l-3.5 3.5 M20 16H7 M10.5 12.5L7 16l3.5 3.5"/>'
+  const card = (v, n, d, a, b) => `<button class="stcard" data-go="${v}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ic[v]}</svg><b>${n}</b><span>${d}</span><small class="num">${a} / ${b}</small><div class="bar"><i style="width:${Math.min(100, a / b * 100)}%"></i></div></button>`
+  return `<div class="ghero sorihero">${mascot('mascot')}<div><h1>자습실</h1><p>수업에서 막힌 과목을 골라 채워요</p></div></div>
+  <div class="stgrid">
+    ${card('sori', '발음 공식', '아는 한자음으로 읽기', done, HS_GROUPS.length + SOUND.length)}
+    ${card('cards', '단어·한자', '카드와 한자 표', seenK, Object.keys(KANJI).length)}
+    ${card('grammar', '문법', 'N5부터 N1까지', progress.seenGrammar.filter(id => GRAMMAR.some(x => x.id === id)).length, GRAMMAR.length)}
+    ${card('talk', '회화', '장면별 대화', Object.keys(progress.talkStamps).length, TALK.length)}
+  </div>
+  <div class="panel melist"><div class="hd">이어서 하기</div>
+    ${last ? `<button class="merow" data-go="${last}"><span><b>${STUDY[last]}</b><small>마지막으로 보던 과목</small></span><i aria-hidden="true">›</i></button>` : ''}
+    <button class="merow" data-act="hsOpen" data-id="${g.id}"><span><b><span class="fno">공식 ${HS_ORDER.indexOf(g.id) + 1}</span>${jaTag(g.name)}</b><small>다음에 익힐 발음 공식</small></span><i aria-hidden="true">›</i></button></div>`
+}
+const VIEWS = { study: studyView, sori: soriView, me: meView, home: homeView, kanji: kanjiView, cards: cardsView, conj: conjView, grammar: grammarView, talk: talkView, quiz: quizPage }
 
 function startStage(id) {
   if (state.view !== 'quiz' || !SPECIAL.includes(state.quizMode)) history.pushState({ v: 'quiz' }, '')
@@ -2026,14 +2048,17 @@ const ACTIONS = {
     saveProgress(); SFX.tap()
   },
   mockGo() { state.mockIntro = false; state.quiz.qStart = Date.now(); window.scrollTo(0, 0) },
-  hsList() { if (state.hsPhase === 'run' && hsGroup(state.hsId) && quizBusy() === false) { state.hsPhase = 'learn'; newQuiz(); window.scrollTo(0, 0) } else { state.soriTab = state.hsId === 'all' ? 'find' : 'learn'; go('sori'); return true } },
-  hsOpen(btn) { history.pushState({ v: 'quiz' }, ''); Object.assign(state, { quizMode: 'hansori', hsId: btn.dataset.id, hsPhase: 'learn', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
+  hsList() { if (state.hsPhase === 'run' && hsGroup(state.hsId) && quizBusy() === false) { state.hsPhase = 'learn'; newQuiz(); window.scrollTo(0, 0) } else return ACTIONS.subExit() },
+  // 발음 공식에서 연 수업을 나간다: 앞 화면으로 되돌아가 기록이 쌓이지 않게 한다
+  subExit() { if (history.state && history.state.sub) history.back(); else go('sori'); return true },
+  toSori() { if (history.state && history.state.sub && history.state.from === 'sori') history.back(); else { state.soriTab = 'learn'; go('sori') } return true },
+  hsOpen(btn) { history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: 'quiz', sub: 1, from: history.state && history.state.sub ? history.state.from : state.view }, ''); Object.assign(state, { quizMode: 'hansori', hsId: btn.dataset.id, hsPhase: 'learn', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
   hsRun() { state.hsPhase = 'run'; newQuiz(); window.scrollTo(0, 0) },
-  hsAll() { history.pushState({ v: 'quiz' }, ''); Object.assign(state, { quizMode: 'hansori', hsId: 'all', hsPhase: 'run', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
+  hsAll() { history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: 'quiz', sub: 1, from: history.state && history.state.sub ? history.state.from : state.view }, ''); Object.assign(state, { quizMode: 'hansori', hsId: 'all', hsPhase: 'run', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
   soriTab(btn) { state.soriTab = btn.dataset.tab; state.soriPick = null },
   soriIni(btn) { state.soriIni = btn.dataset.ini; state.soriPick = null },
-  soriPick(btn) { state.soriPick = state.soriPick === btn.dataset.h ? null : btn.dataset.h },
-  startFriend() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'friend'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
+  soriPick(btn) { state.soriPick = state.soriPick === btn.dataset.h ? null : btn.dataset.h; setTimeout(() => { const p = document.querySelector('.soripick'); if (p) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 30) },
+  startFriend() { history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: 'quiz', sub: 1, from: history.state && history.state.sub ? history.state.from : state.view }, ''); state.quizMode = 'friend'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startFix() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'fix'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startPlace() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'place'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   fixPick(btn) {
@@ -2065,9 +2090,9 @@ const ACTIONS = {
     state.catHopTimer = setTimeout(() => { state.catHop = false; if (state.view === 'home') render() }, 1400)
     return true
   },
-  startSound() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'sound'; state.soundId = null; state.soundPhase = 'list'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
-  soundList() { state.soundId = null; state.soundPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
-  soundExit() { state.soriTab = 'learn'; go('sori'); return true },
+  startSound() { history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: 'quiz', sub: 1, from: history.state && history.state.sub ? history.state.from : state.view }, ''); state.quizMode = 'sound'; state.soundId = null; state.soundPhase = 'list'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
+  soundList() { if (state.quiz && state.quiz.i > 0 && state.quiz.i < state.quiz.list.length && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) return true; state.soundId = null; state.soundPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
+  soundExit() { return ACTIONS.subExit() },
   soundOpen(btn) {
     state.soundId = btn.dataset.id
     const p = (progress.rules || {})[state.soundId]
@@ -2327,5 +2352,5 @@ document.addEventListener('input', e => {
   if (e.target.id !== 'hsq') return
   state.hsq = e.target.value
   const out = document.getElementById('hsout')
-  if (out) { out.innerHTML = hsResult(state.hsq || '화학'); wrapPhrases(out) }
+  if (out) { out.innerHTML = hsResult(state.hsq); wrapPhrases(out) }
 })
