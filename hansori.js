@@ -103,10 +103,42 @@ function hsWords(g) {
   const T = hsTable(), top = (h, o) => T[h] && T[h].on === o && T[h].n > 1
   return HS_WORDS.filter(x => [0, 1].some(i => g.f(x.h[i]) && g.ok(x.on[i]) && top(x.h[1 - i], x.on[1 - i])) && koWord(x.h) !== '대변')
 }
+// 갈라지는 소리 "hg:원:げん": 元·原·源은 えん·げん·いん 가운데 어떤 소리인가. 오답이 같은 음절의 진짜 다른 소리라 가장 헷갈린다
+function makeSplitQuestion(key) {
+  const [, h, on] = key.split(':'), t = hsTable()[h], x = t && t.list.find(y => y.on === on)
+  if (!x) return null
+  const cs = x.cs.slice(0, 4), own = new Set(cs.flatMap(c => KANJI[c].on.map(hira))), out = []
+  const add = y => { if (y && y !== on && !own.has(y) && !ODD_ON.includes(y) && !out.includes(y) && !/^[ぢづ]/.test(y)) out.push(y) }
+  t.list.forEach(y => add(y.on))
+  const real = out.length
+  if (!real) return null
+  // 진짜 다른 소리를 먼저 쓰고, 모자란 칸은 정답과 다른 소리 양쪽에서 조금씩 바꿔 채운다 (정답만 가운데에 놓이지 않게 여러 벌 중에서 고른다)
+  const kin = b => [...onSounds()].filter(y => y !== b && ((b.length > 1 && y.slice(1) === b.slice(1)) || (y[0] === b[0] && Math.abs(y.length - b.length) < 2) || y === (VOICE_ON[b[0]] || VOICE_OFF[b[0]] || b[0]) + b.slice(1)))
+  const keep = out.slice(0, 3), like = (y, l) => l.reduce((n, z) => n + [...y].filter((c, i) => z[i] === c).length, 0), sets = []
+  for (let n = 0; n < 24; n++) {
+    out.length = 0; out.push(...keep)
+    for (let m = 0; out.length < 3 && m < 60; m++) { const b = Math.random() < 0.35 ? on : keep[m % keep.length], k = kin(b); add(k[Math.floor(Math.random() * k.length)]) }
+    if (out.length < 3) break
+    const l = [on, ...out]; sets.push({ l: [...out], lead: out.filter(y => like(y, l) >= like(on, l)).length })
+  }
+  if (!sets.length) return null
+  const want = Math.floor(Math.random() * 4); sets.sort((a, b) => Math.abs(a.lead - want) - Math.abs(b.lead - want))
+  out.length = 0; out.push(...sets[0].l)
+  const others = t.list.filter(y => y !== x).slice(0, 3).map(y => `${y.cs.slice(0, 3).join('·')} <span lang="ja">${y.on}</span>`).join(', ')
+  const why = `${h}: <span lang="ja">${cs.join('·')}</span> ${on} · 같은 「${h}」인데 다른 글자 ${others}`
+  return { key, mode: 'kanji', head: `<div class="gq" lang="ja">${cs.join(' · ')}</div>`, prompt: `어떤 소리일까요 <span class="dim">· 한자음 ${h}</span>`,
+    choices: shuffle([on, ...out.slice(0, 3)].map(html => ({ html, ok: html === on }))), right: why, wrong: why,
+    review: `<span class="jp" lang="ja">${cs.join('·')}</span><span class="dim">${h} → ${on}</span>` }
+}
+// 소리가 갈라지는 음절: 초등 한자가 든 소리가 둘 이상
+const hsSplits = g => Object.values(hsTable()).filter(t => !g || g.f(t.h)).flatMap(t => { const l = t.list.filter(x => x.cs.some(c => KANJI[c].grade <= 6)); return l.length >= 2 ? l.slice(0, 4).map(x => `hg:${t.h}:${x.on}`) : [] })
 function buildHansori(id) {
   const g = hsGroup(id), met = metKanji()
-  const a = shuffle(hsFirm(g).slice(0, 24)).map(t => makeHansoriQuestion('hs:' + t.h)).filter(Boolean).slice(0, 5)
-  const ws = shuffle(hsWords(g)), words = [...ws.filter(x => !met.has(x.w[0])), ...ws].filter((x, i, l) => l.indexOf(x) === i).slice(0, 10 - a.length)
+  const firm = (g ? hsFirm(g) : Object.values(hsTable()).filter(t => t.firm)).map(t => 'hs:' + t.h)
+  // 확실한 소리 4 · 갈라지는 소리 2 · 처음 보는 낱말 4. 모자라면 서로 채운다
+  const firmQ = shuffle(firm).map(makeHansoriQuestion).filter(Boolean), splitQ = shuffle(hsSplits(g)).map(makeSplitQuestion).filter(Boolean)
+  const a = [...firmQ.slice(0, 4), ...splitQ.slice(0, 6 - Math.min(4, firmQ.length))]
+  const ws = shuffle(g ? hsWords(g) : HS_GROUPS.flatMap(x => hsWords(x)).filter((x, i, l) => l.indexOf(x) === i)), words = [...ws.filter(x => !met.has(x.w[0])), ...ws].filter((x, i, l) => l.indexOf(x) === i).slice(0, 10 - a.length)
   return [...a, ...words.map(x => {
     const q = questionFromKey(x.key); if (!q) return null
     q.prompt = `읽는 법은 <span class="dim">· 한자음 ${koWord(x.h)}</span>`
@@ -125,13 +157,74 @@ function hsFind(q) {
   const alt = h => { const l = [h]; const i = koInitial(h), put = n => { const x = String.fromCharCode(h.charCodeAt(0) + n * 588); if (T[x]) l.push(x) }; const y = 'ㅣㅑㅕㅛㅠㅖ'.includes(hsVowel(h)); if (i === 'ㅇ' && y) { put(-6); put(-9) } if (i === 'ㄴ' && !y) put(3); return l }   // 요 → 료, 노 → 로 (두음법칙)
   return hs.map(h => alt(h).filter(x => T[x]).map(x => hsCard(T[x])).join('') || `<p class="hint">「${h}」로 읽는 상용한자가 없어요</p>`).join('')
 }
-function hsListView() {
-  const rows = HS_GROUPS.map(g => { const r = hsRate(g), ex = hsShow(g).slice(0, 3).map(t => `${t.h} <span lang="ja">${t.on}</span>`).join(' · ')
-    return `<button class="merow" data-act="hsOpen" data-id="${g.id}"><span><b>${g.name.replace(/([ぁ-ゖ]+)/g, '<span lang="ja">$1</span>')}</b><small>${r.n}자 중 ${r.k}자 (${r.p}%) · ${ex}</small></span><i aria-hidden="true">›</i></button>` }).join('')
-  return `<div class="panel hsfind"><div class="soundhead"><h2>한국 소리로 찾기</h2><p>아는 한자음을 넣어 보세요. 화, 원, 등 같은 글자나 「화학」 같은 낱말도 돼요</p></div>
-    <input id="hsq" type="text" inputmode="text" maxlength="6" placeholder="예: 화" aria-label="한국 한자음" value="${state.hsq || ''}"><div id="hsout">${hsFind(state.hsq || '화')}</div></div>
-    <div class="panel melist"><div class="hd">이렇게 옮겨져요</div>${rows}</div>
+// 찾기에 쓰는 생활 낱말
+const HS_DICT = '化学 かがく 화학|飲食 いんしょく 음식을 먹고 마심|美容室 びようしつ 미용실|食堂 しょくどう 식당|地下鉄 ちかてつ 지하철|運転 うんてん 운전|無料 むりょう 무료|有料 ゆうりょう 유료|注意 ちゅうい 주의|準備 じゅんび 준비|交通 こうつう 교통|新聞 しんぶん 신문|記憶 きおく 기억|感動 かんどう 감동|感謝 かんしゃ 감사|計画 けいかく 계획|契約 けいやく 계약|結婚 けっこん 결혼|離婚 りこん 이혼|警察 けいさつ 경찰|健康 けんこう 건강|関心 かんしん 관심|観光 かんこう 관광|教室 きょうしつ 교실|教育 きょういく 교육|国家 こっか 국가|国民 こくみん 국민|外国 がいこく 외국|気分 きぶん 기분|内容 ないよう 내용|努力 どりょく 노력|能力 のうりょく 능력|大統領 だいとうりょう 대통령|道路 どうろ 도로|都市 とし 도시|独立 どくりつ 독립|動物 どうぶつ 동물|植物 しょくぶつ 식물|料理 りょうり 요리|利用 りよう 이용|理由 りゆう 이유|満足 まんぞく 만족|文化 ぶんか 문화|文学 ぶんがく 문학|問題 もんだい 문제|物理 ぶつり 물리|民族 みんぞく 민족|博物館 はくぶつかん 박물관|美術館 びじゅつかん 미술관|発音 はつおん 발음|発展 はってん 발전|方法 ほうほう 방법|法律 ほうりつ 법률|変化 へんか 변화|保険 ほけん 보험|複雑 ふくざつ 복잡|部分 ぶぶん 부분|不安 ふあん 불안|秘密 ひみつ 비밀|社会 しゃかい 사회|生活 せいかつ 생활|選択 せんたく 선택|選手 せんしゅ 선수|世界 せかい 세계|歳月 さいげつ 세월|消費 しょうひ 소비|小説 しょうせつ 소설|数学 すうがく 수학|習慣 しゅうかん 습관|市場 しじょう 시장|試験 しけん 시험|新鮮 しんせん 신선|心理 しんり 심리|安全 あんぜん 안전|愛情 あいじょう 애정|野球 やきゅう 야구|薬局 やっきょく 약국|英語 えいご 영어|永遠 えいえん 영원|映画 えいが 영화|予約 よやく 예약|温度 おんど 온도|完全 かんぜん 완전|料金 りょうきん 요금|宇宙 うちゅう 우주|運動 うんどう 운동|原因 げんいん 원인|危険 きけん 위험|音楽 おんがく 음악|意味 いみ 의미|医師 いし 의사|人生 じんせい 인생|日本 にほん 일본|自動車 じどうしゃ 자동차|自由 じゆう 자유|作家 さっか 작가|雑誌 ざっし 잡지|財産 ざいさん 재산|全国 ぜんこく 전국|電気 でんき 전기|伝統 でんとう 전통|政治 せいじ 정치|情報 じょうほう 정보|正確 せいかく 정확|政府 せいふ 정부|制度 せいど 제도|条件 じょうけん 조건|調査 ちょうさ 조사|存在 そんざい 존재|種類 しゅるい 종류|住所 じゅうしょ 주소|主人公 しゅじんこう 주인공|重要 じゅうよう 중요|中国 ちゅうごく 중국|韓国 かんこく 한국|増加 ぞうか 증가|減少 げんしょう 감소|地図 ちず 지도|地球 ちきゅう 지구|知識 ちしき 지식|直接 ちょくせつ 직접|間接 かんせつ 간접|質問 しつもん 질문|参加 さんか 참가|責任 せきにん 책임|体育 たいいく 체육|最近 さいきん 최근|最高 さいこう 최고|祝賀 しゅくが 축하|出発 しゅっぱつ 출발|到着 とうちゃく 도착|出席 しゅっせき 출석|歯科 しか 치과|親切 しんせつ 친절|太陽 たいよう 태양|特別 とくべつ 특별|判断 はんだん 판단|平和 へいわ 평화|表現 ひょうげん 표현|学生 がくせい 학생|学習 がくしゅう 학습|漢字 かんじ 한자|幸福 こうふく 행복|現金 げんきん 현금|現実 げんじつ 현실|兄弟 きょうだい 형제|湖水 こすい 호수|火山 かざん 화산|環境 かんきょう 환경|歓迎 かんげい 환영|会議 かいぎ 회의|効果 こうか 효과|希望 きぼう 희망|図書館 としょかん 도서관|教科書 きょうかしょ 교과서|記者 きしゃ 기자|歌手 かしゅ 가수|価格 かかく 가격|家具 かぐ 가구|感情 かんじょう 감정|個人 こじん 개인|競争 きょうそう 경쟁|高速道路 こうそくどうろ 고속도로|公園 こうえん 공원|科学 かがく 과학|科目 かもく 과목|果実 かじつ 과실, 열매|約束 やくそく 약속|余裕 よゆう 여유|旅館 りょかん 여관|歴史 れきし 역사|連絡 れんらく 연락|研究 けんきゅう 연구|流行 りゅうこう 유행|遊園地 ゆうえんち 유원지'
+let HS_KOW = null
+function hsWordsBy(q) {
+  if (!HS_KOW) {
+    HS_KOW = {}
+    const seen = new Set()
+    const src = [...NOUNS.filter(n => /^[一-龥]+$/.test(n.kanji)).map(n => [n.kanji, n.reading, n.meaning]), ...HS_DICT.split('|').map(t => { const a = t.split(' '); return [a[0], a[1], a.slice(2).join(' ')] }), ...Object.values(KANJI).flatMap(k => k.examples)]
+    const all = JSON.stringify([GRAMMAR, TALK])
+    for (const t of all.matchAll(/\{([一-龥]{2,4})\|([ぁ-ん]+)\}/g)) src.push([t[1], t[2], ''])
+    for (const [w, x, m] of src) {
+      const a = [...w]
+      if (a.length < 2 || seen.has(w) || a.some(y => !KANJI[y])) continue
+      seen.add(w)
+      const sg = readSegs(w, x), h = a.map(y => HS_KO[y] || koSound(y))
+      if (!sg || sg.some(g => g.t !== 'on') || h.some(y => !y)) continue
+      if (m && m.length === a.length && /^[가-힣]+$/.test(m) && m.slice(0, -1) === h.slice(0, -1).join('')) h[h.length - 1] = m.slice(-1)  // 計画(계획)처럼 한자음이 둘인 글자
+      const k = h.length === 2 ? koWord(h) : koWord(h.slice(0, 2)) + h.slice(2).join('')
+      ;(HS_KOW[k] = HS_KOW[k] || []).push({ w, x, m, parts: sg.map((g, i) => [a[i], h[i], g.act]) })
+    }
+  }
+  return HS_KOW[q] || []
+}
+function hsWordCard(x) {
+  return `<div class="hsword"><p lang="ja"><ruby>${x.w}<rt>${x.x}</rt></ruby></p><div>${x.m ? `<b>${x.m}</b>` : ''}<small>${x.parts.map(([c, h, o]) => `${h} <span lang="ja">${o}</span>`).join(' + ')}</small></div></div>`
+}
+// 낱말이 있으면 낱말부터, 그다음 글자마다
+function hsResult(q) {
+  const w = hsWordsBy((q || '').trim()), starts = !w.length && (q || '').trim().length >= 2 ? Object.keys(HS_KOW || {}).filter(k => k.startsWith(q.trim())).slice(0, 3).flatMap(k => HS_KOW[k]) : []
+  return [...w, ...starts].slice(0, 5).map(hsWordCard).join('') + hsFind(q)
+}
+// 오늘의 소리: 날마다 확실한 음절 하나
+function hsToday() {
+  const l = Object.values(hsTable()).filter(t => t.firm && t.k >= 4).sort((a, b) => a.h < b.h ? -1 : 1), d = todayStr()
+  return l[[...d].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 100003, 5) % l.length]
+}
+const hsBest = id => (progress.hsBest || {})[id] || 0
+const HS_PARTS = [['첫소리', ['h', 'ga', 'jc', 'r', 'b', 'm']], ['가운뎃소리', ['a', 'sa', 'en', 'ou', 'ei', 'ae', 'eo', 'i']]]
+const jaTag = t => t.replace(/([ぁ-ゖ]+)/g, '<span lang="ja">$1</span>')
+function soriView() {
+  const tab = state.soriTab || 'find', done = HS_GROUPS.filter(g => hsBest(g.id) >= 8).length, rules = Object.values(progress.rules || {}).filter(x => x.post !== undefined).length
+  const t = hsToday()
+  const head = `<div class="ghero sorihero">${mascot('mascot')}<div><h1>한자 소리</h1><p>뜻은 알죠. 소리만 옮기면 읽혀요<br><b class="num">${done + rules}</b> / ${HS_GROUPS.length + SOUND.length}묶음 익힘</p></div></div>
+    <div class="seg seg3">${[['find', '찾기'], ['learn', '배우기'], ['table', '소리표']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="soriTab" data-tab="${k}">${n}</button>`).join('')}</div>`
+  if (tab === 'find') return head + `
+    <div class="panel hstoday"><div class="eyebrow">오늘의 소리</div><p class="hsbig">${t.h} <i aria-hidden="true">→</i> <span lang="ja">${t.on}</span></p>
+      <p class="hssub"><span lang="ja">${t.list[0].cs.slice(0, 7).join(' ')}</span></p><p class="hint">${t.n}자 중 ${t.k}자가 이 소리예요${t.list[1] ? `. ${t.list[1].cs.slice(0, 3).join('·')} 등은 <span lang="ja">${t.list[1].on}</span>` : ''}</p>
+      <div class="actions"><button class="btn pri" data-act="hsAll">소리 10문제</button></div></div>
+    <div class="panel hsfind"><div class="soundhead"><h2>한국 소리로 찾기</h2><p>아는 한자음이나 낱말을 한글로 넣어 보세요. 화, 원, 화학, 약속…</p></div>
+      <input id="hsq" type="text" inputmode="text" maxlength="8" placeholder="예: 화학" aria-label="한글로 한자음이나 낱말" value="${state.hsq || ''}"><div id="hsout">${hsResult(state.hsq || '화학')}</div></div>`
+  if (tab === 'table') {
+    const ini = state.soriIni || 'ㄱ', INI = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅌ', 'ㅍ', 'ㅎ'], same = { ㄲ: 'ㄱ', ㅆ: 'ㅅ', ㅋ: 'ㄱ' }
+    const list = Object.values(hsTable()).filter(x => (same[koInitial(x.h)] || koInitial(x.h)) === ini).sort((a, b) => a.h < b.h ? -1 : 1), pick = hsTable()[state.soriPick]
+    return head + `<div class="soriini">${INI.map(x => `<button class="${x === ini ? 'on' : ''}" data-act="soriIni" data-ini="${x}">${x}</button>`).join('')}</div>
+      <p class="chnote sorinote">진한 칸은 대부분 그 소리로 읽어요. 누르면 글자가 나와요</p>
+      <div class="sorigrid">${list.map(x => `<button class="${x.firm ? 'firm' : ''}${pick === x ? ' on' : ''}" data-act="soriPick" data-h="${x.h}"><b>${x.h}</b><span lang="ja">${x.on}${!x.firm && x.list.length > 1 ? '<i>' + x.list[1].on + '</i>' : ''}</span></button>${pick === x ? `<div class="soripick">${hsCard(x)}</div>` : ''}`).join('')}</div>`
+  }
+  const row = g => { const b = hsBest(g.id), x = hsRate(g); return `<button class="merow" data-act="hsOpen" data-id="${g.id}"><span><b>${jaTag(g.name)}</b><small>${x.n}자 중 ${x.k}자 (${x.p}%) · ${hsShow(g).slice(0, 3).map(y => `${y.h} <span lang="ja">${y.on}</span>`).join(' · ')}</small></span>${b ? `<em class="${b >= 8 ? 'ok' : ''}">${b >= 8 ? '익힘' : b + ' / 10'}</em>` : ''}<i aria-hidden="true">›</i></button>` }
+  return head + HS_PARTS.map(([n, ids]) => `<div class="panel melist"><div class="hd">${n}</div>${ids.map(id => row(hsGroup(id))).join('')}</div>`).join('') + `
+    <div class="panel melist"><div class="hd">받침</div><button class="merow" data-act="startSound"><span><b>받침으로 끝소리 짐작하기</b><small>ㄴ·ㅁ <span lang="ja">ん</span> · ㄹ <span lang="ja">つ</span> · ㄱ <span lang="ja">く</span> · ㅇ·ㅂ 길게 · ${rules} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button></div>
+    <div class="panel melist"><div class="hd">조심할 것</div><button class="merow" data-act="startFriend"><span><b>닮은 한자어, 다른 뜻</b><small>글자는 같은데 뜻이 다른 낱말 · ${friendList().filter(x => progress.learnedKanji.includes('fk:' + x[0])).length} / ${friendList().length}</small></span><i aria-hidden="true">›</i></button></div>
+    <div class="panel"><div class="actions"><button class="btn pri" data-act="hsAll">모두 섞어 10문제</button></div></div>
     <p class="chnote soundnote">상용한자의 실제 낱말에서 글자마다 가장 많이 쓰인 음독을 세었어요. 훈독에는 통하지 않아요</p>`
+}
+// 홈 카드
+function soriCardHTML() {
+  const t = hsToday()
+  return `<div class="panel soricard"><div class="eyebrow">오늘의 소리</div><p class="hsbig">${t.h} <i aria-hidden="true">→</i> <span lang="ja">${t.on}</span></p><p class="hssub"><span lang="ja">${t.list[0].cs.slice(0, 5).join(' ')}</span></p><div class="actions"><button class="btn" data-go="sori">한자 소리 배우기</button></div></div>`
 }
 function hsLearnView() {
   const g = hsGroup(state.hsId), r = hsRate(g), firm = hsShow(g).slice(0, 10)

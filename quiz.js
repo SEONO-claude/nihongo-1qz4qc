@@ -934,7 +934,7 @@ function buildNumQuiz(group, wrongKeys) { return pickKeys(wrongKeys, numKeys(gro
 
 // ───── 문제 키 하나로 문제 다시 만들기 (복습·모의고사) ─────
 function keyMode(k) {
-  if (/^(fk|hs):/.test(k)) return 'kanji'
+  if (/^(fk|hs|hg):/.test(k)) return 'kanji'
   if (/^(r|m|hk|nm|nw):/.test(k)) return 'kanji'
   if (/^g[abcfjo]:/.test(k)) return 'grammar'
   if (/^t[wmb]:/.test(k)) return 'talk'
@@ -945,7 +945,8 @@ function questionFromKey(k) {
   try {
     const mode = keyMode(k)
     let q
-    if (k.startsWith('hs:')) q = typeof makeHansoriQuestion === 'function' ? makeHansoriQuestion(k) : null
+    if (k.startsWith('hg:')) q = typeof makeSplitQuestion === 'function' ? makeSplitQuestion(k) : null
+    else if (k.startsWith('hs:')) q = typeof makeHansoriQuestion === 'function' ? makeHansoriQuestion(k) : null
     else if (k.startsWith('fk:')) q = makeFriendQuestion(k)
     else if (k.startsWith('hk:')) q = makeHighKanjiQuestion(k)
     else if (/^n[mw]:/.test(k)) { if (!numById(k.split(':')[1])) return null; q = makeNumQuestion(k) }
@@ -962,7 +963,7 @@ function questionFromKey(k) {
 // 마스터 별을 세는 단위: 문법은 문법 하나, 한자는 글자 하나, 회화는 문장 하나
 function masterItem(k) {
   if (k.startsWith('fk:')) return 'f:' + k.slice(3)
-  if (k.startsWith('hs:')) return 's:' + k.slice(3)
+  if (/^h[sg]:/.test(k)) return 's:' + k.slice(3)
   const p = k.split(':')
   if (/^(r|m):/.test(k)) return 'k:' + p[1]
   if (k.startsWith('hk:')) return 'h:' + p[1] + ':' + p[2]

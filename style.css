@@ -1221,3 +1221,39 @@ body:not(.quizzing) .sndbtns { display: none; }
 .hsrate { margin-top: 6px !important; color: var(--pri-ink) !important; }
 .merow span [lang="ja"], .merow span .bs { display: inline; }
 .hscard .hscs { letter-spacing: 0.04em; }
+/* ───── v77 한자 소리 코너 ───── */
+.tabbar { grid-template-columns: repeat(6, 1fr); padding-left: 4px; padding-right: 4px; }
+.tabbar button { padding-left: 0; padding-right: 0; }
+.sorihero { background: var(--leaf-t); }
+.sorihero p { line-height: 1.5; }
+.seg.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); }
+.hstoday, .soricard { padding-top: 16px; text-align: center; }
+.hsbig { margin: 6px 0 0; font-family: var(--round); font-size: 46px; line-height: 1.25; color: var(--ink); }
+.hsbig [lang="ja"] { color: var(--pri-ink); }
+.hsbig i { font-style: normal; font-size: 26px; color: var(--ink-3); }
+.hssub { margin: 2px 0 6px; font-size: 22px; color: var(--ink-2); letter-spacing: 0.08em; }
+.hstoday .hint { padding-bottom: 12px; }
+.soricard .hsbig { font-size: 36px; }
+.soricard .hssub { font-size: 18px; }
+.hsword { display: flex; align-items: center; gap: 14px; margin: 0 20px 8px; padding: 10px 14px; border: 1.5px solid var(--pri); border-radius: 10px; }
+.hsword p { margin: 0; font-size: 26px; line-height: 1.7; }
+.hsword div { display: flex; flex-direction: column; }
+.hsword b { font-weight: 400; font-size: 15px; color: var(--ink); }
+.hsword small { font-size: 13px; color: var(--ink-2); }
+.soriini { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 8px; }
+.soriini button { height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink-2); font-family: var(--round); font-size: 17px; }
+.soriini button.on { border-color: var(--pri); background: var(--pri); color: #fff; }
+.sorinote { margin: 0 4px 8px; }
+.sorigrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 16px; }
+.sorigrid > button { min-height: 64px; padding: 6px 2px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink-3); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sorigrid b { font-family: var(--round); font-weight: 400; font-size: 20px; line-height: 1.2; color: var(--ink-2); }
+.sorigrid span { font-size: 14px; color: var(--ink-3); }
+.sorigrid i { display: inline-block; margin-left: 4px; font-style: normal; font-size: 12px; }
+.sorigrid .firm { border-color: var(--pri); }
+.sorigrid .firm b { color: var(--ink); }
+.sorigrid .firm span { color: var(--pri-ink); font-size: 16px; }
+.sorigrid .on { background: var(--raised); }
+.soripick { grid-column: 1 / -1; }
+.soripick .hscard { margin: 0; }
+.merow em { font-style: normal; font-size: 13px; color: var(--ink-3); flex: none; margin-right: 6px; }
+.merow em.ok { color: var(--red-ink); }
