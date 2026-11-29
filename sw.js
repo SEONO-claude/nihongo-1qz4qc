@@ -1,8 +1,9 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v94'
+const VERSION = 'v95'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
+const AUDIO_CACHE = 'nihongo-audio-1'   // 음악 파일을 바꾸면 숫자를 올린다
 const FILES = [
   './',
   './index.html',
@@ -122,13 +123,17 @@ const FILES = [
 ]
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()))
+  const songs = FILES.filter(f => f.includes('/audio/'))
+  event.waitUntil(Promise.all([
+    caches.open(CACHE).then(c => c.addAll(FILES.filter(f => !f.includes('/audio/')).map(f => new Request(f, { cache: 'reload' })))),
+    caches.open(AUDIO_CACHE).then(c => Promise.all(songs.map(f => c.match(f).then(hit => hit || c.add(new Request(f, { cache: 'reload' }))))))
+  ]).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('nihongo-') && k !== CACHE && k !== FONT_CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('nihongo-') && k !== CACHE && k !== FONT_CACHE && k !== AUDIO_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   )
 })
@@ -151,6 +156,10 @@ self.addEventListener('fetch', event => {
   // 글꼴 조각은 바뀌지 않으니 저장해 둔 것을 바로 쓴다 (앱을 열 때 글자가 바뀌어 보이지 않게)
   if (sameOrigin && url.pathname.includes('/fonts/') && url.pathname.endsWith('.woff2')) {
     event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok) { const c = res.clone(); caches.open(FONT_CACHE).then(f => f.put(req, c)) } return res })))
+    return
+  }
+  if (sameOrigin && url.pathname.includes('/audio/')) {
+    event.respondWith(caches.open(AUDIO_CACHE).then(c => c.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => { if (res.ok && res.status === 200) c.put(req, res.clone()); return res }))))
     return
   }
   if (sameOrigin) {

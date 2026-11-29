@@ -122,10 +122,10 @@ const TRACKS = [
 // 한 파일로 묶은 페이지(claude.ai 링크)에는 첫 곡만 들어 있다
 const TRACK_LIST = window.APP_AUDIO ? [0] : TRACKS.map((_, i) => i)
 let bgm = null, bgmURL = null, bgmRawURL = null, bgmPCM = null, bgmRate = 22050
-let trackNow = -1, trackLoading = 0
+let trackNow = -1, trackLoading = 0, bgmWait = false   // bgmWait: 음량을 맞춘 파일이 준비되면 튼다
 // progress.track: 'all' = 모든 곡 차례로(섞어서), 숫자 = 그 곡만 반복
 function trackMode() { const t = progress.track ?? 'all'; return t === 'all' || !TRACK_LIST.includes(Number(t)) ? 'all' : Number(t) }
-let shuffleOrder = []
+let shuffleOrder = [], bgmPlayAfter = false, bgmHush = ''
 function nextTrackIndex() {
   const m = trackMode()
   if (m !== 'all') return m
@@ -133,16 +133,19 @@ function nextTrackIndex() {
   return shuffleOrder.shift() ?? TRACK_LIST[0]
 }
 // 곡 하나를 받아 준비한다 (play: 준비되면 이어서 틀지)
-function loadTrack(i, play) {
+function loadTrack(i, play, again) {
   const job = ++trackLoading
-  trackNow = i; bgmPCM = null
+  trackNow = i; bgmPCM = null; bgmWait = (progress.musicVol ?? 1) !== 1; bgmPlayAfter = play
   const ready = blob => {
     if (job !== trackLoading) return
     if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
     if (bgmRawURL) URL.revokeObjectURL(bgmRawURL)
     bgmRawURL = bgmURL = URL.createObjectURL(blob)
-    if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (play) bgm.play().catch(() => {}) }
-    blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {})
+    // 음량이 1이 아니면 원래 크기로 먼저 나오지 않게, 음량을 맞춘 파일이 준비된 뒤에 튼다 (아이폰은 volume을 무시한다)
+    bgmWait = (progress.musicVol ?? 1) !== 1
+    const raw = () => { if (job !== trackLoading || !bgmWait) return; bgmWait = false; if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
+    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = 1 } catch { /* 아이폰 */ } if (play && !document.hidden) bgm.play().catch(() => {}) } }
+    blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {}).then(raw)
     updateNowPlaying()
   }
   if (window.APP_AUDIO) {
@@ -153,7 +156,7 @@ function loadTrack(i, play) {
     } catch { /* 음악 없이 */ }
     return
   }
-  fetch(TRACKS[i].file).then(r => r.ok ? r.blob() : null).then(b => { if (b) ready(b) }).catch(() => {})
+  fetch(TRACKS[i].file).then(r => { if (!r.ok) throw 0; return r.blob() }).then(ready).catch(() => { if (job === trackLoading) bgmWait = false; if (job === trackLoading && play && !again) loadTrack(TRACK_LIST.filter(x => x !== i)[0] ?? i, true, true) })
 }
 async function decodeBgm(arrayBuf, job) {
   try {
@@ -171,20 +174,23 @@ async function decodeBgm(arrayBuf, job) {
 // 음량에 맞는 음악 파일로 바꾸고, 듣던 곳에서 이어서 튼다
 function rebuildBgm() {
   const vol = progress.musicVol ?? 1
-  if (bgmPCM) {
+  if (vol === 1 && bgmRawURL) { if (bgmURL !== bgmRawURL) { URL.revokeObjectURL(bgmURL); bgmURL = bgmRawURL } }
+  else if (bgmPCM) {
     if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
     bgmURL = wavURL(bgmPCM, bgmRate, vol)
   }
   if (!bgm) return
   try { bgm.volume = bgmPCM ? 1 : vol } catch { /* 아이폰은 읽기 전용 */ }
   if (bgm.src === bgmURL) return
-  const t = bgm.currentTime || 0, playing = !bgm.paused
+  const t = bgmWait ? 0 : bgm.currentTime || 0, playing = bgmWait ? bgmPlayAfter && progress.music && !document.hidden : !bgm.paused
+  bgmWait = false
   bgm.src = bgmURL
   bgm.addEventListener('loadedmetadata', () => { try { bgm.currentTime = t % (bgm.duration || 1e9) } catch { /* 처음부터 */ } }, { once: true })
   if (playing) bgm.play().catch(() => {})
 }
 // 곡이 끝나면: 한 곡 반복이면 처음부터, 아니면 다음 곡
 function onTrackEnd() {
+  if (bgm.src === bgmHush) return
   if (trackMode() !== 'all') { bgm.currentTime = 0; bgm.play().catch(() => {}); return }
   loadTrack(nextTrackIndex(), true)
 }
@@ -195,8 +201,10 @@ function playBgm() {
     if (!bgm) {
       bgm = new Audio(); bgm.setAttribute('playsinline', '')
       bgm.addEventListener('ended', onTrackEnd)
-      if (bgmURL) bgm.src = bgmURL
+      if (bgmURL && !bgmWait) bgm.src = bgmURL
     }
+    // 기다리는 동안 소리 없는 짧은 파일을 틀어 둔다 (아이폰은 화면을 누른 순간에 한 번 틀어야 나중에 저절로 틀 수 있다)
+    if (bgmWait) { bgmPlayAfter = true; if (!bgmHush) bgmHush = wavURL(new Float32Array(2205), 22050, 1); if (bgm.src !== bgmHush && bgm.paused) { bgm.src = bgmHush; bgm.play().catch(() => {}) } return }
     if (!bgmURL) { loadTrack(trackNow >= 0 ? trackNow : nextTrackIndex(), true); return }
     bgm.play().catch(() => {})
   } catch { /* 소리를 낼 수 없는 기기 */ }
@@ -223,7 +231,7 @@ function updateNowPlaying() {
 }
 // 첫 곡은 미리 받아 둔다 (화면을 누르면 바로 나오게)
 loadTrack(window.APP_AUDIO ? 0 : nextTrackIndex(), false)
-function stopBgm() { if (bgm) bgm.pause() }
+function stopBgm() { bgmPlayAfter = false; if (bgm) bgm.pause() }
 
 // 아이폰은 사용자가 화면을 누를 때만 소리를 시작할 수 있어서, 누를 때마다 배경음악이 꺼져 있으면 다시 켠다
 function startAudio() {
@@ -234,7 +242,7 @@ for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev,
 // 다른 앱으로 가면 배경음악을 멈추고, 돌아오면 다시 튼다
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopBgm()
-  else if (progress.music && bgm) bgm.play().catch(() => {})
+  else if (progress.music && bgm) playBgm()
 })
 
 // 벚꽃잎·별 터뜨리기
@@ -305,6 +313,13 @@ for (const id of ['kuro', 'shiro', 'mikan', 'moka', 'hachi', 'gin', 'tora', 'mar
 for (const id of ['mike', 'kuro', 'shiro', 'mikan', 'moka', 'hachi', 'gin', 'tora', 'maru', 'sabi', 'mofu'])
   for (const o of ['mid', 'high']) IMAGES[`cat-${id}-${o}`] = IMAGES[`cat-${id}-${o}`] || `images/cat-${id}-${o}.webp`
 // 미케 그림 (포즈가 없으면 기본 모습)
+// 학년에 맞는 옷을 입은 고양이 그림
+function catFace(c, mood) {
+  const o = outfit()
+  return o !== 'elem' && IMAGES[`cat-${c.id}-${o}`] ? IMAGES[`cat-${c.id}-${o}`] : c.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${c.id}-${mood}`] || catImage(c))
+}
+// 단짝을 뺀 친구 가운데 먼저 사귄 n마리 (같은 반 친구)
+function classmates(n) { return CATS.filter(c => catOpen(c) && c.id !== buddy().id).slice(-n) }
 function mascot(mood = 'mascot', cls = 'mascot') {
   // 단짝이 미케가 아니면 그 고양이가 나온다 (표정: think 생각, cheer 정답, sad 응원, party 축하)
   const b = typeof buddy === 'function' ? buddy() : { id: 'mike', name: '미케' }
@@ -616,7 +631,7 @@ function homeView() {
     <span>${label}${n >= max ? check : ''}</span><span class="num">${Math.min(n, max)} / ${max}</span>
     <div class="bar"><i style="width:${Math.min(n, max) / max * 100}%"></i></div></div>`
   const away = daysAway(), dueN = dueKeys().length
-  const hello = away >= 3 ? '다시 와 줘서 반가워요' : t.solved > 0 ? `오늘 ${t.solved}문제 풀었어요` : s >= 2 ? `이번 달 ${s}일 출석했어요` : '같이 공부해요'
+  const hello = away >= 3 ? '자리 맡아 뒀어요' : dueN ? `쪽지 시험 ${dueN}문제 남았어요` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었어요` : s >= 2 ? `이번 달 ${s}일 출석했어요` : '같이 공부해요'
   const fresh = !progress.placed && clearedCount() === 0
   const main = fresh ? '<button class="btn pri" data-act="startPlace">실력 진단으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">수업 계속</button>'
   const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">실력 진단</button>'
@@ -624,13 +639,17 @@ function homeView() {
 
   return `
   <section class="hero">
-    <div class="board">
-      <div class="bd-date"><span>${date} ${weekday}</span><span class="bd-duty">${rankName()}<br>당번 ${buddy().name}</span></div>
-      <h1>오늘의 공부</h1>
-      <p>${lead}</p>
-      ${!progress.placed && clearedCount() < 3 ? '<p>12문제로 나에게 맞는 시작 학년을 찾아요</p>' : ''}
-      <div class="hero-actions">${main}${second}</div>
+    <div class="room">
+      <img class="hero-img" src="${IMAGES.home}" alt="화창한 아침 교실, 창밖의 벚꽃과 책상 위의 한자 연습장" width="1600" height="905" fetchpriority="high">
+      <div class="board">
+        <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
+        <h1>오늘의 공부</h1>
+        <p>${!progress.placed && clearedCount() < 3 ? '12문제로 나에게 맞는 시작 학년을 찾아요' : lead}</p>
+      </div>
+      <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
+      <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
     </div>
+    <div class="desk"><div class="hero-actions">${main}${second}</div></div>
   </section>
   ${away >= 3 ? `<div class="panel backcard"><div class="eyebrow">복학 환영</div>
     <b>다시 만나서 반가워요</b><p>앞 학기 문제로 5문제만 가볍게 풀어 봐요</p>
@@ -773,6 +792,8 @@ function highView() {
   const NOTE = { 10: '단어 전체에 붙는 특수한 읽기예요. 한자 하나하나의 음으로는 읽을 수 없어요', 11: '네 글자로 된 관용 표현이에요', 12: '일본 사람도 자주 틀리는 읽기예요' }
   return `${wordSeg('kanji')}
   <section class="banner">
+    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
+    ${mascot('mascot', 'bcat')}
     <div class="banner-text"><h1>고등 한자</h1><p><span class="num">${progress.seenHigh.length} / ${[10, 11, 12].reduce((n, g) => n + highList(g).length, 0)}</span>개를 봤어요</p></div>
   </section>
   <div class="tabs">${tabs}</div>
@@ -786,6 +807,8 @@ function kanjiBanner(title) {
   const seg = wordSeg('kanji')
   const openK = kanjiGrades().filter(g => g <= 9 && isOpen('kanji', g)).reduce((n, g) => n + kanjiList(g).length, 0)
   return `${seg}<section class="banner">
+    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
+    ${mascot('mascot', 'bcat')}
     <div class="banner-text"><h1>${title}</h1><p>열린 한자 <span class="num">${openK} / ${Object.keys(KANJI).length}</span>자</p></div>
   </section>`
 }
@@ -805,6 +828,8 @@ function kanjiView() {
   const seenAll = progress.seenKanji.filter(c => KANJI[c]).length
   return `${wordSeg('kanji')}
   <section class="banner">
+    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
+    ${mascot('mascot', 'bcat')}
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
   <div class="panel melist"><button class="merow" data-go="sori"><span><b>발음 공식</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
@@ -1140,7 +1165,7 @@ function correctionCardHTML() {
     return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
   }).join('')
   return `<div class="panel fixcard">
-    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">오늘의 교정</div><b>${done ? (done.ok ? '맞았어요' : '내일 다시 나와요') : '빈칸에 맞는 것은'}</b></div></div>
+    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${b.name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어요, 이 짝은 안 헷갈리네요' : '헷갈렸죠, 내일 다시 나와요') : '빈칸에 맞는 것은'}</b></div></div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
     ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
@@ -1665,7 +1690,7 @@ function quizDoneView() {
   <div class="panel">
     <div class="done">
       ${perfect ? hanamaruSVG() : ''}
-      ${mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'mascot')}
+      ${mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'sad')}
       <p>${total}문제 중 ${qz.right}개 맞혔어요</p>
       <div class="stats">
         <div class="stat"><b class="num">${(qz.grown || 0) + (qz.againRight || 0)}</b><small>고친 문제</small></div>
@@ -1962,9 +1987,10 @@ function pick(i) {
 // ───── 자습실: 수업과 따로 골라서 하는 공부 ─────
 function studyView() {
   const last = STUDY[progress.lastSubject] ? progress.lastSubject : '', g = hsNext(), done = HS_GROUPS.filter(x => hsBest(x.id) >= 8).length + Object.values(progress.rules || {}).filter(x => x.post !== undefined).length, seenK = progress.seenKanji.filter(c => KANJI[c]).length
-  const ic = { sori: '<path d="M5 7h8 M5 17h8 M17 5l3 3-3 3 M17 13l3 3-3 3 M5 12h15"/>', cards: '<path d="M4 5h7v14H4z M13 5h7v14h-7z"/>', grammar: '<path d="M8 6h12 M8 12h12 M8 18h12 M4 6h.01 M4 12h.01 M4 18h.01"/>', talk: '<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.6-4.6A7.5 7.5 0 1 1 20 11.5z"/>' }
-  ic.sori = '<path d="M4 8h13 M13.5 4.5L17 8l-3.5 3.5 M20 16H7 M10.5 12.5L7 16l3.5 3.5"/>'
-  const card = (v, n, d, a, b) => `<button class="stcard" data-go="${v}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ic[v]}</svg><b>${n}</b><span>${d}</span><small class="num">${v === 'cards' ? '한자 ' : ''}${a} / ${b}</small><div class="bar"><i style="width:${Math.min(100, a / b * 100)}%"></i></div></button>`
+  // 공책마다 같은 반 고양이가 한 마리씩 앉는다 (아직 친구가 적으면 단짝이 표정을 바꿔 앉는다)
+  const mates = CATS.filter(catOpen), poses = ['mascot', 'think', 'cheer', 'mascot']; let k = 0
+  const nb = () => { const i = k++; return catFace(mates[i % mates.length], i < mates.length ? 'mascot' : poses[i % 4]) }
+  const card = (v, n, d, a, b) => `<button class="stcard nb-${v}" data-go="${v}"><span class="nbl"><b>${n}</b><span>${d}</span><small class="num">${v === 'cards' ? '한자 ' : ''}${a} / ${b}</small></span><img class="nbcat" src="${nb()}" alt="" width="320" height="320"></button>`
   return `<div class="ghero sorihero">${mascot('mascot')}<div><h1>자습실</h1><p>수업에서 막힌 과목을 골라 채워요</p></div></div>
   <div class="stgrid">
     ${card('sori', '발음 공식', '아는 한자음으로 읽기', done, HS_GROUPS.length + SOUND.length)}

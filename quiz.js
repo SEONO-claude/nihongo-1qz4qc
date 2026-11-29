@@ -506,26 +506,30 @@ function readLike(w, r) {
 }
 // 고른 읽기가 다른 낱말의 읽기이거나, 그 글자를 다른 낱말에서 읽는 소리이면 알려 준다
 let RN_WORD = null, RN_CHAR = null
+const RN_MEAN = { 司会: '진행', 舗装: '도로 포장', 家紋: '집안의 문장', 禁錮: '금고형', 駒: '장기의 말', 藻: '수초', 散る: '꽃이 지다', 差す: '우산을 쓰다', 俵: '가마니', 朕: '황제의 자칭', 但し: '다만', 欄: '칸', 茨城県: '이바라키현' }
+const kanaRo = x => /[んン]$/.test(x) ? '으로' : '로'
+const koIga = x => { const c = x[x.length - 1]; return /[가-힣]/.test(c) ? ((c.charCodeAt(0) - 0xac00) % 28 ? '이' : '가') : /[2459]/.test(c) ? '가' : /\d/.test(c) ? '이' : '가' }
 function readNote(w, r, html, why) {
   if (!RN_WORD) {
     RN_WORD = {}; RN_CHAR = {}
-    const src = [...Object.values(KANJI).flatMap(k => k.examples), ...NOUNS.map(n => [n.kanji, n.reading, n.meaning]), ...[...WORDS, ...ADJECTIVES].map(n => [n.kanji, n.reading, n.meaning]), ...Object.values(HIGH_KANJI).flat().filter(e => !HK_SKIP.has(e[0]))], seen = new Set()
+    // 기본 낱말을 먼저, 그다음 쉬운 학년의 한자부터 넣어 흔한 낱말이 설명에 나오게 한다
+    const src = [...[...WORDS, ...ADJECTIVES, ...NOUNS].map(n => [n.kanji, n.reading, n.meaning]), ...Object.values(KANJI).slice().sort((a, b) => a.grade - b.grade).flatMap(k => k.examples), ...Object.values(HIGH_KANJI).flat().filter(e => !HK_SKIP.has(e[0]))], seen = new Set()
     for (const [a, b, m] of src) {
       if (seen.has(a + b) || !/[一-龥]/.test(a)) continue
       seen.add(a + b)
-      const mm = String(m).replace(/\([^)]*\)/g, ' ').split(/[,·]/)[0].replace(/\s+/g, ' ').trim()
+      const mm = RN_MEAN[a] || String(m).replace(/\([^)]*\)/g, ' ').split(/[,·]/)[0].replace(/\s+/g, ' ').trim()
       if (mm && mm.length <= 9) (RN_WORD[b] = RN_WORD[b] || []).push([a, mm])
       const sg = readSegs(a, b)
-      if (sg && a.length <= 3) for (const g of sg) if (g.t !== 'kana') (RN_CHAR[g.c + g.base] = RN_CHAR[g.c + g.base] || []).push([a, b])
+      if (sg && a.length <= 3) for (const g of sg) if (g.t !== 'kana' && (g.act === undefined || g.act === g.base)) (RN_CHAR[g.c + g.base] = RN_CHAR[g.c + g.base] || []).push([a, b])
     }
   }
   const J = t => `<span lang="ja">${t}</span>`, own = readsOf(w), head = why ? why + '<br>' : ''
   const hit = (RN_WORD[html] || []).find(([a]) => a !== w && !own.has(html))
-  if (hit) return { nu: 3, why: `${head}${J(html)}로 읽는 낱말은 ${J(hit[0])}(${hit[1]})${/[가-힣]$/.test(hit[1]) && (hit[1].charCodeAt(hit[1].length - 1) - 0xac00) % 28 ? '이에요' : '예요'}<br>` }
+  if (hit) return { nu: 3, why: `${head}${J(html)}${kanaRo(html)} 읽는 낱말에는 ${J(hit[0])}(${hit[1]})${koIga(hit[1])} 있어요<br>` }
   const a = readSegs(w, r), b = readSegs(w, html)
   if (a && b) for (let i = 0; i < b.length; i++) if (a[i] && b[i].t !== 'kana' && b[i].base !== a[i].base) {
     const ex = (RN_CHAR[b[i].c + b[i].base] || []).find(([x]) => x !== w)
-    if (ex) return { nu: 3, why: `${head}${J(b[i].c)}를 ${J(b[i].base)}로 읽는 낱말은 ${J(`<ruby>${ex[0]}<rt>${ex[1]}</rt></ruby>`)} 등이에요<br>` }
+    if (ex) return { nu: 3, why: `${head}${J(b[i].c)}의 소리가 ${J(b[i].base)}인 낱말에는 ${J(`<ruby>${ex[0]}<rt>${ex[1]}</rt></ruby>`)} 등이 있어요<br>` }
   }
   return { why }
 }
@@ -658,7 +662,7 @@ function makeMeaningQuestion(key, pool) {
     key,
     head: `<div class="gq" lang="ja">「${r}」</div>`,
     prompt: '이렇게 읽는 낱말은',
-    choices: shuffle(picks.map(x => { const y = x !== w && shapeList(w).find(e => e[0] === x); return { html: x, ok: x === w, ...(y ? { nu: 2, why: `<span lang="ja">${x}</span>는 <span lang="ja">${y[1]}</span>로 읽어요<br>` } : {}) } })),
+    choices: shuffle(picks.map(x => { const y = x !== w && shapeList(w).find(e => e[0] === x); return { html: x, ok: x === w, ...(y ? { nu: 2, why: `<span lang="ja">${x}</span>${/ん$/.test(y[1]) ? '은' : '는'} <span lang="ja">${y[1]}</span>${kanaRo(y[1])} 읽어요<br>` } : {}) } })),
     right: `${w} = ${r}${rest ? ` · ${rest}` : ''}`,
     wrong: `${w} = ${r} · ${c}: ${readingsText(k)}${rest ? ` · ${rest}` : ''}`,
     review: `<span class="jp" lang="ja"><ruby>${w}<rt>${r}</rt></ruby></span><span class="dim">${m}</span>`,

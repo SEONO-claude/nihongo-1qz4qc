@@ -3,24 +3,24 @@
    숫자 카드 셋, 튀는 움직임, 색종이, 뻔한 격려)을 걷어 낸다.
    남기는 것: 종이와 먹, 칠판 하나, 빨간 펜 한 색, 한자 연습 칸, 도장. 나누는 것은 줄과 여백으로 한다. */
 :root {
-  --bg: #f5f6f3; --card: #f5f6f3; --raised: #e9ebe6;
-  --ink: #1e2220; --ink-2: #4a514d; --ink-3: #646b67;
-  --line: #cfd4cd; --edge: #b9c0b8; --rule: #1e2220;
-  --pri: #b3301f; --pri-d: #8f2517; --pri-ink: #a82c1c; --red-ink: #a82c1c; --pen: #c43a28;
+  --bg: #fff6e4; --card: #fffdf8; --raised: #fbe9c6;
+  --ink: #2e2722; --ink-2: #5a4e45; --ink-3: #6f6156;
+  --line: #ead7b4; --edge: #d6bd92; --rule: #7a5a3a;
+  --pri: #d0392a; --pri-d: #a42a1d; --pri-ink: #b02c1e; --red-ink: #b02c1e; --pen: #e0402d; --hat: #ffc72e; --hat-d: #d99a10; --hat-ink: #3d2b06; --sky: #bfe4f7; --grass: #2f6f55;
   --pink-t: var(--raised); --sky-t: var(--raised); --leaf-t: var(--raised); --sun-t: var(--raised); --mint-t: var(--raised); --bad-t: var(--raised);
   --acc: var(--ink); --acc-d: var(--ink); --acc-t: var(--raised); --acc-ink: var(--ink);
   --sun-ink: var(--ink); --leaf-ink: var(--ink); --sky-ink: var(--ink); --mint-ink: var(--ink); --pink-ink: var(--pri-ink); --bad-ink: var(--pri-ink);
-  --spring: var(--ease); --board: #2c4739; --chalk: #f1efe4; --tray: #85664a;
+  --spring: var(--ease); --board: #2f6a50; --chalk: #fdf8e6; --tray: #b9824a; --desk: #f2c88a; --desk-d: #cf9550;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #171a18; --card: #171a18; --raised: #232825; --ink: #eef0ec; --ink-2: #bfc6c0; --ink-3: #9aa29c; --line: #363d38; --edge: #4a524c; --rule: #8d958f;
-  --pri: #b8402e; --pri-d: #9a3322; --pri-ink: #ff9a86; --red-ink: #ff9a86; --board: #22382d; --tray: #5d4834;
+  --bg: #211b17; --card: #2b241f; --raised: #3a3028; --ink: #f7efe4; --ink-2: #d3c4b2; --ink-3: #b3a290; --line: #4a3d32; --edge: #64533f; --rule: #a9835a; --hat: #e0ac2a; --hat-d: #a97d12; --hat-ink: #2e2004; --sky: #24485c; --desk: #6b4a2a; --desk-d: #8a6238;
+  --pri: #b8402e; --pri-d: #9a3322; --pri-ink: #ff9a86; --red-ink: #ff9a86; --board: #23503d; --tray: #7a5531;
   --pink-t: var(--raised); --sky-t: var(--raised); --leaf-t: var(--raised); --sun-t: var(--raised); --mint-t: var(--raised); --bad-t: var(--raised);
   --sun-ink: var(--ink); --leaf-ink: var(--ink); --sky-ink: var(--ink); --mint-ink: var(--ink); --pink-ink: var(--pri-ink); --bad-ink: var(--pri-ink);
 } }
 :root[data-theme="dark"] {
-  --bg: #171a18; --card: #171a18; --raised: #232825; --ink: #eef0ec; --ink-2: #bfc6c0; --ink-3: #9aa29c; --line: #363d38; --edge: #4a524c; --rule: #8d958f;
-  --pri: #b8402e; --pri-d: #9a3322; --pri-ink: #ff9a86; --red-ink: #ff9a86; --board: #22382d; --tray: #5d4834;
+  --bg: #211b17; --card: #2b241f; --raised: #3a3028; --ink: #f7efe4; --ink-2: #d3c4b2; --ink-3: #b3a290; --line: #4a3d32; --edge: #64533f; --rule: #a9835a; --hat: #e0ac2a; --hat-d: #a97d12; --hat-ink: #2e2004; --sky: #24485c; --desk: #6b4a2a; --desk-d: #8a6238;
+  --pri: #b8402e; --pri-d: #9a3322; --pri-ink: #ff9a86; --red-ink: #ff9a86; --board: #23503d; --tray: #7a5531;
   --pink-t: var(--raised); --sky-t: var(--raised); --leaf-t: var(--raised); --sun-t: var(--raised); --mint-t: var(--raised); --bad-t: var(--raised);
   --sun-ink: var(--ink); --leaf-ink: var(--ink); --sky-ink: var(--ink); --mint-ink: var(--ink); --pink-ink: var(--pri-ink); --bad-ink: var(--pri-ink);
 }
@@ -278,3 +278,163 @@ body.quizzing main .panel.qcard { background: none; }
 .sp-row input[type=range]::-moz-range-track { height: 4px; }
 .sp-row input[type=range]::-moz-range-thumb { background: var(--card); border-width: 2px; }
 .sp-auto input { accent-color: var(--ink); }
+/* ===== v95 고양이 학교 =====
+   밝은 톤과 고양이를 주인공으로 되살린다. 색은 실제 물건에만 준다:
+   칠판 초록 = 수업 · 노란 모자 = 숙제와 보조 단추 · 빨간 책가방 = 지금 할 일과 채점 · 하늘 = 시험장 창밖 · 나무 = 책상과 선반. */
+h1, .board h1, .btn, .tabbar button, .eyebrow, .panel .hd, .panel > .eyebrow, .stagename b, .merow b, .melist .merow b, .schoolhd b, .bubble, .feedback .ftext b, .feedback.good b, .feedback.bad b, .tabs button, .seg button, .kname, .mean { font-family: var(--round); font-weight: 400; }
+.btn { border-radius: 8px; border: 1.5px solid var(--edge); background: var(--card); transition: transform 90ms var(--ease); }
+.btn:active, .choice:active, .stcard:active { transform: scale(.98); }
+.btn.pri, main .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
+.btn:disabled { opacity: .55; }
+.choice, .qcard .choice, .opiece { border-radius: 8px; background: var(--card); border: 1.5px solid var(--edge); }
+.top { border-bottom: 0; background: var(--bg); }
+.brand .mark { display: grid; background: var(--pri); border-radius: 8px; box-shadow: none; color: #fff; }
+.brand { font-family: var(--round); }
+.tabbar { border-top: 1.5px solid var(--line); background: var(--card); box-shadow: none; }
+.tabbar button { font-size: 14px; }
+.tabbar button.on { color: var(--pri-ink); }
+main { padding-top: 8px; }
+
+/* 홈: 교실 */
+main[data-view="home"] { padding-top: 0; }
+.hero { margin: 0 -16px 28px; border: 0; overflow: visible; }
+.room { position: relative; height: 352px; overflow: hidden; background: #fde9cc; }
+.room .hero-img { position: absolute; right: 0; bottom: 0; width: auto; height: 100%; max-width: none; aspect-ratio: auto; object-fit: cover; }
+.board { position: absolute; z-index: 2; left: 14px; right: 14px; top: 6px; padding: 10px 14px 12px; border: 7px solid var(--tray); border-radius: 3px; background: var(--board); }
+.board h1 { margin: 4px 0 0; font-size: 28px; }
+.board p { font-size: 14px; line-height: 1.45; }
+.board::after { content: ""; position: absolute; right: 14px; bottom: 0; width: 46px; height: 6px; background: #fff; }
+.hero .hero-mascot { position: absolute; z-index: 3; left: -4px; bottom: -22px; width: 196px; max-width: none; }
+.hero .hero-mascot img { display: block; width: 100%; height: auto; filter: none; }
+.hero .hero-mascot .says { position: absolute; left: 176px; top: 4px; width: max-content; max-width: 164px; white-space: normal; padding: 8px 12px; border: 1.5px solid #3a3027; border-radius: 12px; background: #fff; color: #2e2722; font: 400 15px/1.35 var(--round); animation: none; text-align: left; word-break: keep-all; }
+.hero .hero-mascot .says::after { content: ""; position: absolute; left: -8px; top: 18px; width: 13px; height: 13px; background: #fff; border: solid #3a3027; border-width: 0 0 1.5px 1.5px; transform: rotate(45deg); }
+.mates { position: absolute; z-index: 2; right: 0; bottom: -8px; display: flex; }
+.mates img { display: block; width: 106px; height: 106px; margin-left: -14px; }
+.desk { position: relative; z-index: 4; padding: 14px 16px 16px; border-top: 8px solid var(--desk-d); background: var(--desk); }
+.desk .hero-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 0; }
+.desk .btn, main .desk .btn { min-height: 54px; font-size: 19px; }
+.desk .btn:not(.pri), main .desk .btn:not(.pri) { background: var(--hat); border-color: var(--hat-d); color: var(--hat-ink); }
+
+/* 홈: 책상 위 종이들. 종이마다 실제 모양이 다르다 */
+main[data-view="home"] .panel { margin-bottom: 26px; }
+main .panel.rvcard.due { padding: 14px 16px; border: 1.5px solid var(--edge); border-top: 5px double var(--pri); background: var(--card); }
+.rvcard.due .chbig b { color: var(--pri-ink); font: 400 44px/1 var(--round); }
+main .panel.fixcard { padding: 0; border-top: 0; }
+.fixhead { display: flex; align-items: flex-end; gap: 4px; background: var(--sky); padding: 8px 12px 0 6px; }
+.fixhead .fixcat { display: block; width: 104px; height: 104px; margin-bottom: -10px; }
+.fixhead > div { padding-bottom: 14px; }
+.fixhead .eyebrow { padding: 0; font-size: 14px; color: var(--ink); }
+.fixhead b { font: 400 19px/1.35 var(--round); color: var(--ink); }
+.fixcard .gsent, .fixcard .fixsent { border: 0; padding: 16px 14px 4px; background: var(--card); margin: 0; position: relative; }
+.fixcard .fixko, .fixcard .fixopts { margin: 0; padding: 0 14px 12px; background: var(--card); }
+.fixcard .fixopts { padding-top: 0; }
+.fixcard .fixdiff, .fixcard > .actions { margin: 0; padding: 0 14px 14px; background: var(--card); }
+main .panel.goals { padding: 12px 16px 14px; border: 0; background: var(--hat); color: var(--hat-ink); }
+.goals .eyebrow, .goals .eyebrow .num, .goals .goal, .goals .num, .goals .chestrow, .goals .chestrow span, .goals .chest.locked { color: var(--hat-ink) !important; }
+.goals .goal { border-bottom: 1.5px solid color-mix(in srgb, var(--hat-ink) 26%, transparent); }
+.goals .goal .bar { background: color-mix(in srgb, var(--hat-ink) 18%, transparent); }
+.goals .goal .bar i { background: var(--hat-ink); }
+.goals .goal .check { stroke: var(--hat-ink); }
+main .panel.soricard { padding: 12px 16px 16px; border: 7px solid var(--tray); background: var(--board); color: var(--chalk); }
+.soricard .eyebrow, .soricard .hsbig, .soricard .hsbig *, .soricard .hssub, .soricard .hssub * { color: var(--chalk) !important; background: none !important; }
+.soricard .btn, main .soricard .btn { background: var(--chalk); border-color: var(--chalk); color: #21402f; }
+.soricard > .actions { padding: 8px 0 0 !important; }
+
+/* 화면 머리: 하늘 아래 고양이가 크게 선다 */
+.ghero, .ghero.thero, .sorihero, .questhead { display: flex; align-items: flex-end; gap: 4px; margin: -8px -16px 20px; padding: 14px 16px 0 6px; min-height: 148px; background: var(--sky); border-bottom: 8px solid var(--desk-d); overflow: hidden; }
+.ghero .mascot, .questhead .mascot { display: block; flex: none; width: 136px; height: 136px; margin: 0 0 -10px; }
+.ghero > div, .questhead > div { padding: 0 0 18px; min-width: 0; align-self: center; }
+.ghero h1, .questhead h1 { font-size: 30px; }
+.ghero p, .questhead p { color: var(--ink-2); }
+.subback + .ghero, .backstudy + .ghero { margin-top: 0; }
+.questhead b, .ghero p b { color: var(--pri-ink); }
+.banner { position: relative; display: block; height: 168px; margin: 0 -16px 18px; padding: 0; overflow: hidden; border-bottom: 8px solid var(--desk-d); }
+.banner > img:first-child { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 70% 60%; }
+.banner .bcat { display: block; position: absolute; left: 4px; bottom: -10px; width: 136px; height: 136px; object-fit: contain; }
+.banner .banner-text { position: absolute; left: 138px; top: 24px; width: auto; padding: 8px 12px; background: var(--card); border: 1.5px solid #3a3027; border-radius: 12px; }
+.banner h1, .banner-text h1 { font-size: 23px; }
+.banner p, .banner-text p { margin: 0; }
+
+/* 자습실: 나무 선반에 꽂힌 공책 */
+.sorihero + .stgrid, .stgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 0; margin: 0 -16px 28px; padding: 0 12px; }
+.stgrid .stcard { position: relative; display: block; height: 214px; padding: 0 6px; border: 0; border-bottom: 10px solid var(--desk-d); background: none; margin: 0 0 18px; }
+.stgrid .stcard:nth-child(n+3) { margin-bottom: 0; }
+.stcard::before { content: ""; position: absolute; left: 6px; right: 6px; top: 0; bottom: 0; border-radius: 3px 8px 8px 3px; background: linear-gradient(90deg, rgba(0,0,0,.18) 0 10px, transparent 10px) var(--nb); }
+.nb-sori { --nb: #e2604b; } .nb-cards { --nb: #56acd9; } .nb-grammar { --nb: #ffc72e; } .nb-talk { --nb: #5eae72; }
+.stcard .nbl { position: absolute; left: 26px; right: 16px; top: 14px; padding: 8px 4px 7px; background: #fffdf6; color: #2e2722; text-align: center; display: block; font-size: 13px; }
+.stcard .nbl b { display: block; font: 400 21px/1.2 var(--round); }
+.stcard .nbl span, .stcard .nbl small { display: block; margin: 0; font-size: 13px; line-height: 1.4; color: #5a4e45; }
+.stcard .nbcat { position: absolute; right: 12px; bottom: -4px; width: 112px; height: 112px; object-fit: contain; }
+
+/* 성적표: 통지표 */
+.school { background: none; }
+.schoolcat { display: block; width: 84px; margin: -18px 0 -6px; }
+.rtable { border: 2px solid var(--grass); background: var(--card); }
+.rrow.rhead, .rrow.rhead span, .rgrade { background: color-mix(in srgb, var(--grass) 14%, var(--card)); }
+.catcard img { width: 100%; max-width: 110px; height: auto; }
+
+/* 문제: 시험장. 고양이가 시험지 위로 내다본다 */
+body.quizzing { background: var(--bg); }
+body.quizzing main .panel.qcard { background: var(--card); border: 1.5px solid var(--edge); border-radius: 3px; overflow: hidden; }
+.qcard .qhead { display: flex; align-items: flex-end; gap: 10px; margin: 0; padding: 8px 14px 0 8px; background: var(--sky); border-bottom: 1.5px solid var(--edge); }
+.qcard .qhead .mascot { display: block; width: 92px; height: 92px; margin: 0 0 -14px; flex: none; }
+.qcard .bubble { position: relative; flex: 0 1 auto; margin: 0 0 14px; padding: 8px 12px; border: 1.5px solid #3a3027; border-radius: 12px; background: #fff; color: #2e2722; font-size: 16px; }
+.qcard .bubble .dim, .qcard .bubble .gqlv { color: #5a4e45; }
+.qcard .bubble::before { content: ""; display: block; position: absolute; left: -8px; bottom: 10px; width: 13px; height: 13px; background: #fff; border: solid #3a3027; border-width: 0 0 1.5px 1.5px; transform: rotate(45deg); }
+.qcard.tight .qhead { padding-top: 4px; }
+.qcard.tight .qhead .mascot { display: block; width: 58px; height: 58px; margin-bottom: -8px; }
+.qcard.tight .bubble { margin-bottom: 6px; padding: 4px 10px; }
+.qcard.tighter .qhead { padding: 2px 12px; align-items: center; }
+.qcard.tighter .qhead .mascot { width: 34px; height: 34px; margin: 0; }
+.qcard.tighter .bubble { margin: 2px 0; padding: 1px 8px; font-size: 14px; border: 1.5px solid #3a3027; background: #fff; }
+.qcard.tighter .bubble::before { display: none; }
+.qcard .choices, .qcard .opool, .qcard .oline, .qcard .ocheck { margin-left: 12px; margin-right: 12px; }
+.qcard .q { padding-left: 12px; padding-right: 12px; }
+.qcard .fbslot { margin: 0; }
+.qcard .feedback, .qcard .feedback.good, .qcard .feedback.bad, .qcard .fbslot .feedback { border: 0; border-top: 1.5px solid var(--edge); background: var(--raised); padding-left: 12px !important; padding-right: 12px !important; }
+.qcard .oswap > .fbslot { margin: 0; }
+.feedback.good .btn.pri, .feedback.bad .btn.pri { --pri: #d0392a; }
+.qbar i { background: var(--pri); }
+
+/* 결과: 고양이와 함께 받는 채점지 */
+.done { background: var(--sky) !important; margin: 0; padding: 18px 16px 0; align-items: center; border-bottom: 0; }
+.done > .mascot { display: block; width: 190px; height: 190px; margin-bottom: -6px; animation: none; }
+.done p { width: calc(100% + 32px); margin: 0 -16px; padding: 14px 16px 4px; border-top: 8px solid var(--desk-d); background: var(--bg); text-align: center; }
+.done .stats { width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; background: var(--bg); border: 0; }
+.done .hanamaru { z-index: 1; }
+.placedone { background: var(--sky); padding: 18px 16px 20px; align-items: center; text-align: center; }
+.placedone .mascot { display: block; width: 150px; height: 150px; }
+.mockintro { padding-top: 0; }
+.mockintro .mascot, .mockintro img.mascot { display: block; width: 150px; height: 150px; }
+.lockpanel .mascot { width: 110px; height: 110px; }
+
+/* 내 정보: 학생증 */
+.mehead { display: flex; align-items: center; gap: 14px; margin: 8px 0 24px; padding: 14px; border: 1.5px solid var(--edge); border-top: 14px solid var(--grass); background: var(--card); }
+.mehead img { display: block; width: 104px; height: 124px; object-fit: contain; object-position: bottom; background: var(--sky); border: 1.5px solid var(--edge); }
+.op-inner { background: var(--card); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room .hero-img, :root:not([data-theme="light"]) .banner > img:first-child { filter: brightness(.6) saturate(.85); } }
+:root[data-theme="dark"] .room .hero-img, :root[data-theme="dark"] .banner > img:first-child { filter: brightness(.6) saturate(.85); }
+/* v95 다듬기 */
+.room { height: 388px; }
+.hero .hero-mascot .says { top: 22px; }
+.qcard .qhead, .fixhead { overflow: hidden; }
+.banner .banner-text { bottom: auto; right: auto; max-width: 190px; }
+.biggrade { background: var(--bg) !important; width: calc(100% + 32px); margin: 0 -16px; padding: 10px 16px 6px; align-items: center !important; text-align: center; }
+main .panel:has(> .done), main .panel:has(> .placedone) { border-top: 0; }
+.tabs button { border-left: 0 !important; border-right: 0 !important; }
+.kcell.seen::after { background: var(--pri); border-radius: 50%; }
+main[data-view="cards"] .stage { background: var(--card); border: 1.5px solid var(--edge); border-top: 10px solid #56acd9; margin-top: 8px; }
+.ghd { padding-left: 0 !important; padding-right: 0 !important; }
+.tscene .tmark { font-family: var(--jp); background: var(--hat); color: var(--hat-ink); width: 40px; height: 40px; font-size: 22px; border-radius: 50%; }
+.tscene.stamped .tmark { background: var(--hat); color: var(--hat-ink); width: 40px; height: 40px; font-size: 22px; border-radius: 50%; }
+.done { gap: 0; }
+:root { --rhead: #e2ebe0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rhead: #2c3a32; --grass: #5f9c80; } }
+:root[data-theme="dark"] { --rhead: #2c3a32; --grass: #5f9c80; }
+.rrow.rhead, .rrow.rhead span, .rgrade { background: var(--rhead) !important; color: var(--ink) !important; }
+.goals .goal { border-bottom: 0 !important; }
+.mockintro .mascot, .mockintro img.mascot { width: 100%; height: 160px; object-fit: contain; background: var(--sky); border-bottom: 8px solid var(--desk-d); padding-top: 8px; margin: 0 0 14px; }
+main .panel:has(.mockintro) { border-top: 0; }
+.qcard.tightest .qhead .mascot { display: none; }
+.qcard.tightest .qhead { padding-top: 0; padding-bottom: 0; }
+.qcard.tightest .bubble { border-width: 0; }
