@@ -1343,3 +1343,6 @@ body:not(.quizzing) .sndbtns { display: none; }
 .oswap.oend > .fbslot { pointer-events: auto; }
 .oswap.oend > .otools { visibility: hidden; }
 .oswap > .quietnote { align-self: end; margin-bottom: 4px; }
+/* ───── v85 자유 연습: 위쪽 두 줄만큼 카드를 줄인다 ───── */
+body.quizzing .quizbar ~ .qcard { min-height: calc(100dvh - 197px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.soundnote:last-child { padding-bottom: 16px; }

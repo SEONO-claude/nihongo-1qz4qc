@@ -1353,7 +1353,7 @@ function talkSeenCount(s) { return s.lines.filter((_, i) => talkLearned(s.id, i)
 function talkView() {
   const scenes = typeof TALK === 'undefined' ? [] : TALK
   const stamps = Object.keys(progress.talkStamps).length
-  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장 · 장면 시험을 통과하면 도장</p></div></div>`
+  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장 <span class="nw">· 장면</span> 시험을 통과하면 도장</p></div></div>`
   if (!state.talkScene || !talkScene(state.talkScene)) {
     const board = scenes.map(s => `<span class="tcell${progress.talkStamps[s.id] ? ' on' : ''}" title="${s.name}"><span class="tstamp" lang="ja">${s.mark}</span></span>`).join('')
     const cards = scenes.map(s => {
@@ -1508,7 +1508,7 @@ const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-
 function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
-    const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 규칙 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
+    const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
       hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" ${state.quizMode === 'friend' ? 'data-act="subExit"' : 'data-go="home"'} aria-label="${state.quizMode === 'friend' ? '발음 공식으로' : '홈으로'}">${icon('left')}</button>`}
@@ -1557,7 +1557,7 @@ function quizView() {
   const qz = state.quiz
   if (state.quizMode === 'mock' && state.mockIntro) return quizHeader() + `<div class="panel mockintro">
     <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>${['N5', 'N4'].includes(state.mockLevel) ? '문자 10 · 문법 15 · 표현 5' : '문자 10 · 문법 20'}, 모두 30문제<br>10분쯤 걸려요</p>
-    <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. 독해·청해는 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
+    <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. <span class="nw">독해·청해는</span> 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
   if (state.quizMode === 'hansori' && state.hsPhase === 'learn') return quizHeader() + hsLearnView()
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
@@ -1831,7 +1831,8 @@ function fitQuestion() {
   qz.fitAt = cur
   // 낱말 덩어리가 한 줄에 안 들어가면 보기 글자를 조금 줄인다
   if ([...card.querySelectorAll('.choice .bs')].some(b => b.getClientRects().length && b.offsetHeight > 1.6 * parseFloat(getComputedStyle(b).lineHeight))) { qz.smallAt = cur; card.classList.add('smallch') }
-  const over = () => card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight
+  // 카드의 최소 높이(빈 공간)는 빼고 내용만 잰다
+  const over = () => { card.style.minHeight = '0'; const o = card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight; card.style.minHeight = ''; return o }
   if (over()) { qz.tightAt = cur; qz.tightMore = qz.tightMost = false; card.classList.add('tight') }
   // 그래도 넘치면 한 단계 더 줄인다 (답할 때 화면이 밀리지 않게)
   if (qz.tightAt === cur && over()) { qz.tightMore = true; card.classList.add('tighter') }
