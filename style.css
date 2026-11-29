@@ -1346,3 +1346,15 @@ body:not(.quizzing) .sndbtns { display: none; }
 /* ───── v85 자유 연습: 위쪽 두 줄만큼 카드를 줄인다 ───── */
 body.quizzing .quizbar ~ .qcard { min-height: calc(100dvh - 197px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .soundnote:last-child { padding-bottom: 16px; }
+/* ───── v86 전체 변화표: 동사마다 두 줄 두 칸 (옆으로 밀지 않는다) ───── */
+.tablewrap:has(.alltable) { overflow: visible; }
+.alltable { display: block; min-width: 0; }
+.alltable thead { display: none; }
+.alltable tbody { display: block; }
+.alltable tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px 14px 10px; border-bottom: 1.5px solid var(--line); }
+.alltable tbody tr:last-child { border-bottom: 0; }
+.alltable tbody th { position: static; grid-column: 1 / -1; min-width: 0; padding: 0 4px; border: 0; background: none; white-space: normal; }
+.alltable td, .alltable tbody tr:last-child td { display: flex; flex-direction: column; padding: 2px 4px; border: 0; white-space: normal; line-height: 1.9; font-size: 16px; word-break: keep-all; }
+.alltable td::before { content: attr(data-label); font-family: var(--sans); font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.alltable td .end { display: inline; }
+body.quizzing .qcard { margin-bottom: 0; }

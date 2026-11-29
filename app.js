@@ -444,10 +444,16 @@ function enterSub() {
   state.subAt = { v: 'quiz', sub: 1, from: again ? h.from : state.view }
   history[again ? 'replaceState' : 'pushState'](state.subAt, '')
 }
+// 같은 화면 안에서 펼친 것(한자 상세, 문법 설명)도 뒤로 가기로 닫히게 기록을 쌓는다
+function openPane() {
+  if (history.state && history.state.pane) return
+  history.pushState({ v: state.view, pane: 1 }, '')
+}
 const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
   if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : { v: state.view }, ''); return }
-  if (!fromHistory && view !== state.view) history[history.state && history.state.sub ? 'replaceState' : 'pushState']({ v: view }, '')
+  if (!fromHistory && view !== state.view) history[history.state && (history.state.sub || history.state.pane || history.state.free) ? 'replaceState' : 'pushState']({ v: view }, '')
+  if (view !== state.view) state.grammarOpen = null
   state.view = view
   state.subAt = null
   if (STUDY[view] && progress.lastSubject !== view) { progress.lastSubject = view; saveProgress() }
@@ -475,7 +481,15 @@ window.addEventListener('popstate', e => {
     if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState(state.subAt || { v: 'quiz' }, ''); return }
     state.quizMode = 'verb'; state.quizTab = 'quest'; render(); return
   }
+  if (s.v === 'quiz' && !s.free && state.view === 'quiz' && state.quizTab === 'free') {
+    if (quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState({ v: 'quiz', free: 1 }, ''); return }
+    state.quizTab = 'quest'; newQuiz(); render(); window.scrollTo(0, 0); return
+  }
+  if (s.v === state.view && !s.pane && (state.view === 'kanji' || state.view === 'cards') && state.kanji) { state.kanji = null; render(); return }
+  if (s.v === state.view && !s.pane && state.view === 'grammar' && state.grammarOpen) { state.grammarOpen = null; render(); return }
+  if (s.pane) { state.kanji = null; state.grammarOpen = null; if (s.v === state.view) { history.back(); return } }
   go(s.v, true)
+  if (s.free) { state.quizTab = 'free'; newQuiz(); render() }
   if (s.v === 'talk' && s.scene) { state.talkScene = s.scene; render() }
 })
 
@@ -913,7 +927,7 @@ function cardsView() {
   const type = state.cardType, list = cardList(), i = cardIndex(), w = list[i]
   const tabs = Object.entries(CARD_TYPES).map(([t, c]) => { const n = openCards(t).length
     return `<button class="${t === type ? 'on' : ''}${n ? '' : ' locked'}" data-act="cardType" data-type="${t}">${c.label}<span class="num">${n ? n : LOCK}</span></button>` }).join('')
-  if (!w) return `<div class="tabs cardtabs">${tabs}</div>` + lockedPanel(`${CARD_TYPES[type].label} 카드 ${CARD_TYPES[type].list.length}장`, type === 'high' ? unlockHint('kanji', 10) : '')
+  if (!w) return wordSeg('cards') + `<div class="tabs cardtabs">${tabs}</div>` + lockedPanel(`${CARD_TYPES[type].label} 카드 ${CARD_TYPES[type].list.length}장`, type === 'high' ? unlockHint('kanji', 10) : '')
   // 다음에 열릴 카드 묶음 안내
   const lockedN = CARD_TYPES[type].list.length - list.length
   const nextLock = lockedN && i === list.length - 1
@@ -976,7 +990,7 @@ function conjAllView() {
   const levels = ['all', ...Object.keys(VERB_LEVELS)].map(l => { const open = l === 'all' || isOpen('verb', l)
     return `<button class="${(state.conjLevel || 'all') === l ? 'on' : ''}${open ? '' : ' locked'}" data-act="conjLevel" data-level="${l}" ${open ? '' : `disabled title="${unlockHint('verb', l)}"`}>${open ? '' : LOCK}${l === 'all' ? '열린 동사 전체' : VERB_LEVELS[l]}<span class="num">${l === 'all' ? WORDS.filter(w => isOpen('verb', verbLevel(w))).length : WORDS.filter(w => verbLevel(w) === l).length}</span></button>` }).join('')
   const filters = levels + '<span class="fsep"></span>' + [0, 1, 2, 3].map(g => `<button class="${state.conjGroup === g ? 'on' : ''}" data-act="conjGroup" data-group="${g}">${g ? `${g}그룹` : '모든 그룹'}<span class="num">${counts[g]}</span></button>`).join('')
-  const form = (w, f) => `<td lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></td>`
+  const form = (w, f) => `<td data-label="${FORM_LABEL[f]}"><span lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></span></td>`
   const rows = WORDS.map((w, i) => ({ w, i })).filter(({ w }) => lvOK(w) && (!state.conjGroup || w.group === state.conjGroup))
     .map(({ w, i }) => `<tr data-verb="${i}" tabindex="0">
       <th scope="row"><span lang="ja">${rubyHTML(w.ruby)}</span><small>${w.meaning}${w.note ? ' · 예외' : ''}</small></th>
@@ -1353,7 +1367,7 @@ function talkSeenCount(s) { return s.lines.filter((_, i) => talkLearned(s.id, i)
 function talkView() {
   const scenes = typeof TALK === 'undefined' ? [] : TALK
   const stamps = Object.keys(progress.talkStamps).length
-  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장 <span class="nw">· 장면</span> 시험을 통과하면 도장</p></div></div>`
+  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장<br>장면 시험을 통과하면 도장을 찍어요</p></div></div>`
   if (!state.talkScene || !talkScene(state.talkScene)) {
     const board = scenes.map(s => `<span class="tcell${progress.talkStamps[s.id] ? ' on' : ''}" title="${s.name}"><span class="tstamp" lang="ja">${s.mark}</span></span>`).join('')
     const cards = scenes.map(s => {
@@ -1832,7 +1846,7 @@ function fitQuestion() {
   // 낱말 덩어리가 한 줄에 안 들어가면 보기 글자를 조금 줄인다
   if ([...card.querySelectorAll('.choice .bs')].some(b => b.getClientRects().length && b.offsetHeight > 1.6 * parseFloat(getComputedStyle(b).lineHeight))) { qz.smallAt = cur; card.classList.add('smallch') }
   // 카드의 최소 높이(빈 공간)는 빼고 내용만 잰다
-  const over = () => { card.style.minHeight = '0'; const o = card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight; card.style.minHeight = ''; return o }
+  const over = () => { card.style.minHeight = '0'; const o = card.getBoundingClientRect().bottom + window.scrollY + 25 > innerHeight; card.style.minHeight = ''; return o }
   if (over()) { qz.tightAt = cur; qz.tightMore = qz.tightMost = false; card.classList.add('tight') }
   // 그래도 넘치면 한 단계 더 줄인다 (답할 때 화면이 밀리지 않게)
   if (qz.tightAt === cur && over()) { qz.tightMore = true; card.classList.add('tighter') }
@@ -1980,6 +1994,9 @@ const ACTIONS = {
   questContinue() { startStage(STAGES[currentStageIndex()].id); return true },
   toMap() { state.quizMode = 'verb'; state.quizTab = 'quest'; state.view = 'quiz'; render(); window.scrollTo(0, 0); return true },
   quizTab(btn) {
+    const h = history.state
+    if (btn.dataset.tab === 'quest' && h && h.free) { history.back(); return true }
+    if (btn.dataset.tab === 'free' && state.quizTab !== 'free' && !(h && h.free)) history.pushState({ v: 'quiz', free: 1 }, '')
     state.quizTab = btn.dataset.tab
     if (state.quizMode === 'stage') state.quizMode = 'verb'
     if (state.quizTab === 'free') newQuiz()
@@ -1988,7 +2005,9 @@ const ACTIONS = {
   grammarQuiz() { if (state.grammarLevel !== 'saved' && !isOpen('grammar', state.grammarLevel)) return; state.quizMode = 'grammar'; state.quizLevel = state.grammarLevel; go('quiz'); return true },
   grammarOpen(btn) {
     const id = btn.dataset.id
+    if (state.grammarOpen === id && history.state && history.state.pane) { history.back(); return true }
     state.grammarOpen = state.grammarOpen === id ? null : id
+    if (state.grammarOpen) openPane()
     if (state.grammarOpen) todayStats().grammar++
     if (state.grammarOpen && !progress.seenGrammar.includes(id)) { progress.seenGrammar.push(id); addXP(2) }
     saveProgress()
@@ -1998,6 +2017,7 @@ const ACTIONS = {
     const g = GRAMMAR.find(x => x.id === btn.dataset.id)
     if (!g) { SFX.bad(); return true }
     state.grammarLevel = g.level; state.grammarOpen = g.id
+    openPane()
     if (!progress.seenGrammar.includes(g.id)) { progress.seenGrammar.push(g.id); addXP(2) }
     render()
     const el = document.querySelector(`[data-act="grammarOpen"][data-id="${g.id}"]`)
@@ -2183,8 +2203,10 @@ function openVerb(row) {
 function openKanjiChar(c) { openKanji({ dataset: { kanji: c } }) }
 
 function openKanji(el) {
+  if (state.kanji === el.dataset.kanji && history.state && history.state.pane) { history.back(); return }
   state.kanji = state.kanji === el.dataset.kanji ? null : el.dataset.kanji
   if (state.kanji) {
+    openPane()
     for (const ch of state.kanji) {
       if (KANJI[ch] && !progress.seenKanji.includes(ch)) progress.seenKanji.push(ch)
     }
