@@ -848,13 +848,15 @@ function makeTalkQuestion(key) {
     if (!tq.tw) return null
     return { key, mode: 'talk', review, right, wrong,
       head: `<div class="gq ko">${l.when.replace(/ (때|것)$/, '\u00a0$1')}</div>`, prompt: `이럴 때 뭐라고 할까요${tag}`,
-      choices: shuffle([l.jp, ...tq.tw].map(x => ({ html: furi(x), ok: x === l.jp }))) }
+      nuEnd: `맞는 말은 「${l.ko}」`,
+      choices: shuffle([l.jp, ...tq.tw].map(x => ({ html: furi(x), ok: x === l.jp, ...nuanceOf(key, x) }))) }
   }
   if (type === 'tm') {
     if (!tq.tm) return null
     return { key, mode: 'talk', review, right: l.when, wrong: `<span lang="ja">${furi(l.jp)}</span> = ${l.ko}`,
       head: `<div class="gsent" lang="ja">${furi(l.jp)}</div>`, prompt: `상대가 한 말의 뜻은${tag}`,
-      choices: shuffle([l.ko, ...tq.tm].map(x => ({ html: x, ok: x === l.ko, ko: true }))) }
+      nuEnd: `맞는 뜻은 「${l.ko}」`,
+      choices: shuffle([l.ko, ...tq.tm].map(x => ({ html: x, ok: x === l.ko, ko: true, ...nuanceOf(key, x), ...(tq.tm.includes(x) ? { nu: 2 } : {}) }))) }
   }
   const alt = tq.alt || []
   const parts = l.parts.split(' / ')
