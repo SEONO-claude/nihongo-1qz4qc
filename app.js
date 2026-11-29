@@ -1817,9 +1817,8 @@ function oGhosts(o) {
   const n = o.parts.length, id = [...Array(n).keys()], len = i => o.parts[i].replace(/<rt>.*?<\/rt>|<[^>]+>/g, '').length
   const big = [...id].sort((a, b) => len(b) - len(a)), mixd = []
   for (let i = 0; i < n; i++) mixd.push(i % 2 ? big[n - 1 - (i >> 1)] : big[i >> 1])
-  if (n > 5) return [id, [...id].reverse(), o.mix, [...o.mix].reverse(), big, mixd, [...mixd].reverse()]
   const all = l => l.length < 2 ? [l] : l.flatMap((x, i) => all([...l.slice(0, i), ...l.slice(i + 1)]).map(y => [x, ...y]))
-  return n <= 4 ? all(id) : [id, [...id].reverse(), o.mix, [...o.mix].reverse(), big, mixd, [...mixd].reverse(), ...all(id).filter((_, i) => i % 5 === 0)]
+  return n <= 5 ? all(id) : [id, [...id].reverse(), o.mix, [...o.mix].reverse(), big, mixd, [...mixd].reverse()]
 }
 // 화면을 돌리거나 글꼴이 늦게 실리면 다시 잰다
 function refit() { const qz = state.quiz; if (state.view !== 'quiz' || !qz || qz.picked !== null) return; qz.fitAt = qz.tightAt = qz.smallAt = null; document.querySelector('.qcard')?.classList.remove('tight', 'tighter', 'tightest', 'smallch'); fitQuestion() }
