@@ -372,7 +372,7 @@ const WORDS = [
     ko: ["포기합니다","포기했습니다","포기 안 합니다","포기 안 했습니다"], fut: "포기할 겁니다" },
   { id: "mitomeru", kanji: "認める", reading: "みとめる", ruby: [["認","みと"],["める",""]], meaning: "인정하다", group: 2, level: "mid",
     ko: ["인정합니다","인정했습니다","인정 안 합니다","인정 안 했습니다"], fut: "인정할 겁니다" },
-  { id: "ukeru", kanji: "受ける", reading: "うける", ruby: [["受","う"],["ける",""]], meaning: "받다 (시험·수업 등)", group: 2, level: "mid",
+  { id: "ukeru", kanji: "受ける", reading: "うける", ruby: [["受","う"],["ける",""]], meaning: "받다, (시험을) 보다, (수업을) 듣다", group: 2, level: "mid",
     ko: ["받습니다","받았습니다","안 받습니다","안 받았습니다"], fut: "받을 겁니다" },
   { id: "tazuneru", kanji: "訪ねる", reading: "たずねる", ruby: [["訪","たず"],["ねる",""]], meaning: "방문하다, 찾아가다", group: 2, level: "mid",
     ko: ["방문합니다","방문했습니다","방문 안 합니다","방문 안 했습니다"], fut: "방문할 겁니다" },

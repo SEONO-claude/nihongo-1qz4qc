@@ -61,15 +61,15 @@ function wavURL(pcm, rate, gain = 1) {
 }
 
 // 음 몇 개를 이어 붙인 짧은 소리를 WAV 파일로 만든다 (인터넷 필요 없음)
-function renderTone(freqs, { dur = 0.13, type = 'triangle', gap = 0.09, vol = 0.3 } = {}, gain = 1) {
-  const rate = 22050, len = Math.ceil(rate * ((freqs.length - 1) * gap + dur + 0.05))
+function renderTone(freqs, { dur, gap = 0, vol, type = 'sine' }, gain) {
+  const rate = 22050, len = Math.ceil(rate * ((freqs.length - 1) * gap + dur + 0.014))
   const pcm = new Float32Array(len)
   freqs.forEach((f, i) => {
     const start = Math.floor(i * gap * rate), n = Math.floor(dur * rate)
     for (let k = 0; k < n && start + k < len; k++) {
       const t = k / rate, ph = (f * t) % 1
       const wave = type === 'sine' ? Math.sin(2 * Math.PI * ph) : 1 - 4 * Math.abs(ph - 0.5)   // 삼각파
-      const env = Math.min(1, t / 0.012) * Math.exp(-5 * t / dur)                              // 빠르게 켜지고 천천히 사라짐
+      const env = Math.min(1, t / 0.009, (dur - t) / 0.018) * Math.exp(-4 * t / dur)
       pcm[start + k] += wave * env * vol
     }
   })
@@ -77,30 +77,47 @@ function renderTone(freqs, { dur = 0.13, type = 'triangle', gap = 0.09, vol = 0.
 }
 
 const SFX_DEF = {
-  good: [[659, 988], { gap: 0.08 }],
-  combo: [[659, 880, 1175], { gap: 0.07 }],
-  bad: [[330, 262], { gap: 0.1, dur: 0.18, vol: 0.2 }],   // 틀린 소리가 맞은 소리보다 크지 않게
-  done: [[523, 659, 784, 1047, 1319], { gap: 0.09, dur: 0.22 }],
-  tap: [[784], { dur: 0.06, vol: 0.2, type: 'sine' }],
-  stamp: [[440, 294, 220], { gap: 0.018, dur: 0.14, vol: 0.32 }],   // 휴대폰 스피커는 200Hz 아래를 거의 못 낸다
-  open: [[392, 523, 659, 784, 1047, 1319], { gap: 0.075, dur: 0.26, vol: 0.26 }],
+  good: [[659, 880], { gap: 0.062, dur: 0.11, vol: 0.25 }],
+  combo: [[587, 784, 1047], { gap: 0.062, dur: 0.12, vol: 0.24 }],
+  bad: [[392, 330], { gap: 0.07, dur: 0.12, vol: 0.16 }],
+  done: [[523, 659, 784, 1047], { gap: 0.07, dur: 0.15, vol: 0.23 }],
+  tap: [[560], { dur: 0.048, vol: 0.13 }],
+  stamp: [[420, 273], { gap: 0.008, dur: 0.095, vol: 0.12, type: 'triangle' }],
+  open: [[392, 523, 659], { gap: 0.063, dur: 0.14, vol: 0.21 }],
 }
 const SFX_URL = {}, SFX_EL = {}   // 소리마다 플레이어 하나를 두고 다시 쓴다 (누를 때마다 만들면 늦게 나고, 아이폰에서는 막히기도 한다)
-// 효과음 음량을 바꾸면 모든 효과음을 그 크기로 다시 만든다
+let activeSfx = null, sfxGain = null
+function stopSfx() {
+  if (activeSfx) activeSfx.pause()
+  activeSfx = null
+}
+// 음량이 달라지면 새 크기로 WAV를 다시 만든다.
 function buildSfx() {
-  for (const a of Object.values(SFX_EL)) a.pause()
-  for (const k in SFX_EL) delete SFX_EL[k]
-  for (const u of Object.values(SFX_URL)) URL.revokeObjectURL(u)
-  try { for (const [name, [f, o]] of Object.entries(SFX_DEF)) SFX_URL[name] = renderTone(f, o, progress.sfxVol ?? 1) } catch { /* 소리 없이 */ }
+  const gain = Number.isFinite(progress.sfxVol) ? Math.max(0, Math.min(1, progress.sfxVol)) : 1
+  if (gain === sfxGain) return
+  stopSfx()
+  try {
+    for (const [name, [f, o]] of Object.entries(SFX_DEF)) {
+      const url = renderTone(f, o, gain), old = SFX_URL[name]
+      if (SFX_EL[name]) SFX_EL[name].src = url
+      if (old) URL.revokeObjectURL(old)
+      SFX_URL[name] = url
+    }
+    sfxGain = gain
+  } catch { /* 소리 없이 */ }
 }
 buildSfx()
 
 function playSfx(name) {
-  if (!progress.sound || !SFX_URL[name]) return
+  if (!progress.sound || document.hidden || !SFX_URL[name]) return
   try {
+    // 누르는 소리나 늦게 나오는 도장은 진행 중인 답안·결과 소리를 덮지 않는다.
+    if ((name === 'tap' || name === 'stamp') && activeSfx && !activeSfx.paused) return
+    stopSfx()
     let a = SFX_EL[name]
     if (!a) { a = SFX_EL[name] = new Audio(SFX_URL[name]); a.setAttribute('playsinline', ''); a.preload = 'auto' }
     if (a.currentTime) a.currentTime = 0
+    activeSfx = a
     a.play().catch(() => {})
   } catch { /* 소리를 낼 수 없는 기기 */ }
 }
@@ -149,7 +166,7 @@ function loadTrack(i, play, again) {
     // 음량이 1이 아니면 원래 크기로 먼저 나오지 않게, 음량을 맞춘 파일이 준비된 뒤에 튼다 (아이폰은 volume을 무시한다)
     bgmWait = needWav()
     const raw = () => { if (job !== trackLoading || !bgmWait) return; bgmWait = false; if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
-    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (play && !document.hidden) bgm.play().catch(() => {}) } }
+    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
     if (!CAN_VOL) blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {}).then(raw)
     updateNowPlaying()
   }
@@ -161,7 +178,11 @@ function loadTrack(i, play, again) {
     } catch { /* 음악 없이 */ }
     return
   }
-  fetch(TRACKS[i].file).then(r => { if (!r.ok) throw 0; return r.blob() }).then(ready).catch(() => { if (job === trackLoading) bgmWait = false; if (job === trackLoading && play && !again) loadTrack(TRACK_LIST.filter(x => x !== i)[0] ?? i, true, true) })
+  fetch(TRACKS[i].file).then(r => { if (!r.ok) throw 0; return r.blob() }).then(ready).catch(() => {
+    if (job !== trackLoading) return
+    bgmWait = false
+    if (bgmPlayAfter && progress.music && !again) loadTrack(TRACK_LIST.filter(x => x !== i)[0] ?? i, true, true)
+  })
 }
 async function decodeBgm(arrayBuf, job) {
   try {
@@ -196,7 +217,7 @@ function rebuildBgm() {
 }
 // 곡이 끝나면: 한 곡 반복이면 처음부터, 아니면 다음 곡
 function onTrackEnd() {
-  if (bgm.src === bgmHush) return
+  if (!progress.music || document.hidden || bgm.src === bgmHush) return
   if (trackMode() !== 'all') { bgm.currentTime = 0; bgm.play().catch(() => {}); return }
   loadTrack(nextTrackIndex(), true)
 }
@@ -241,13 +262,14 @@ function stopBgm() { bgmPlayAfter = false; if (bgm) bgm.pause() }
 
 // 아이폰은 사용자가 화면을 누를 때만 소리를 시작할 수 있어서, 누를 때마다 배경음악이 꺼져 있으면 다시 켠다
 function startAudio() {
+  if (document.documentElement.classList.contains('opening')) return
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* 지원 안 함 */ }
   if (progress.music && (!bgm || bgm.paused) && !document.hidden) playBgm()
 }
 for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, startAudio, true)
 // 다른 앱으로 가면 배경음악을 멈추고, 돌아오면 다시 튼다
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopBgm()
+  if (document.hidden) { stopSfx(); stopBgm() }
   else if (progress.music && bgm) playBgm()
 })
 
@@ -582,7 +604,10 @@ function render() {
   wrapPhrases(app)
   fitQuestion()
   // 한 번만 보여 줄 움직임은 그린 뒤 끈다
-  if (state.view === 'home' && state.stampedNow) { state.stampedNow = false; setTimeout(SFX.stamp, 400) }
+  if (state.view === 'home' && state.stampedNow) {
+    state.stampedNow = false
+    setTimeout(() => { if (state.view === 'home') SFX.stamp() }, 400)
+  }
   state.slide = null
   // 화면을 옮겼을 때만 살짝 떠오르며 나타난다
   if (state.lastView !== state.view) {
@@ -2007,7 +2032,7 @@ function pick(i) {
   if (ok) {
     const gain = qz.combo >= 3 ? 15 : 10
     qz.xp += gain
-    ;(qz.combo >= 3 ? SFX.combo : SFX.good)()
+    ;(qz.combo === 3 ? SFX.combo : SFX.good)()
     addXP(gain)
   } else {
     SFX.bad()
@@ -2336,13 +2361,17 @@ function volRow(kind, label) {
 function setVol(kind, v, done) {
   const on = v > 0
   if (kind === 'music') { if (on) progress.musicVol = v; progress.music = on }
-  else { if (on) progress.sfxVol = v; progress.sound = on }
+  else {
+    if (on) progress.sfxVol = v
+    else stopSfx()
+    progress.sound = on
+  }
   updateTop()
   if (kind === 'music' && CAN_VOL && bgm) { bgm.volume = v; if (!on) bgm.pause(); else if (bgm.paused && !document.hidden) playBgm() }
   if (!done) return
   saveProgress()
   if (kind === 'music') { if (on) { rebuildBgm(); playBgm() } else stopBgm() }
-  else if (on) { buildSfx(); SFX.good() }
+  else if (on) { stopSfx(); buildSfx(); SFX.tap() }
 }
 function toggleSoundPanel() {
   const old = document.getElementById('soundpanel')
@@ -2397,7 +2426,7 @@ document.addEventListener('click', e => {
 
 // ───── 오프닝: 앱을 켤 때 한 번 ─────
 // 연습장 칸이 튀어나오고 → 안내선이 그어지고 → 미케가 올라오고 → 日 도장이 쾅 → 제목이 한 글자씩
-// 아이폰은 화면을 눌러야 소리가 나므로, "눌러서 시작"을 누를 때 팡파르와 배경음악이 함께 시작된다
+// 아이폰은 화면을 눌러야 소리가 나므로, 소리 켜고 시작할 때만 시작음과 배경음악을 튼다
 function showOpening() {
   try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }   // 앱을 새로 열 때마다 한 번. 새로고침에는 다시 나오지 않는다
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -2426,17 +2455,20 @@ function showOpening() {
   setTimeout(() => { const h = el.querySelector('.op-hanko'); if (h && el.isConnected) { const [x, y] = centerOf(h); confetti(x, y, 30) } }, reduce ? 0 : 1080)
   const close = e => {
     if (el.classList.contains('out')) return
-    const b = e && e.target && e.target.closest ? e.target.closest('[data-snd]') : null
-    if (b) { const on = b.dataset.snd === 'on'; progress.music = on; progress.sound = on; if (on) { buildSfx(); playBgm() } else stopBgm(); updateTop() }
+    const b = e.target.closest('[data-snd]')
+    if (!b) return
+    const on = b.dataset.snd === 'on'
+    progress.music = on; progress.sound = on
+    if (on) { buildSfx(); SFX.open(); playBgm() }
+    else { stopSfx(); stopBgm() }
+    updateTop()
     progress.openedOn = todayStr(); saveProgress()
     el.classList.add('out')
-    SFX.open()
     try { sessionStorage.setItem('opened', '1') } catch { /* 무시 */ }
     confetti(innerWidth / 2, innerHeight * 0.45, 46)
     setTimeout(() => { el.remove(); document.documentElement.classList.remove('opening') }, 560)
   }
   el.addEventListener('click', close)
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); close() } })
   el.querySelector('.op-start').focus({ preventScroll: true })
 }
 
