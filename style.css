@@ -1209,3 +1209,15 @@ body:not(.quizzing) .sndbtns { display: none; }
 .rfinal .rcell { flex-direction: row; gap: 8px; }
 .rnote { margin: 8px 4px; font-size: 12px; line-height: 1.5; color: var(--ink-3); word-break: keep-all; }
 .melist .merow + .merow { border-top: 1.5px solid var(--line); }
+/* ───── v75 한국 소리로 찾기 ───── */
+.hsfind { padding-bottom: 14px; }
+#hsq { display: block; width: calc(100% - 40px); margin: 8px 20px 10px; height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 18px; }
+.hscard { display: grid; grid-template-columns: 52px 1fr auto; align-items: start; gap: 10px; margin: 0 20px 8px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; }
+.hscard > b { font-family: var(--round); font-size: 30px; font-weight: 400; line-height: 1.2; text-align: center; }
+.hscard p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
+.hscard p.hsmain > span:first-child { font-size: 22px; color: var(--pri-ink); }
+.hscard small { font-size: 12px; color: var(--ink-3); }
+.hscard em { font-style: normal; font-size: 13px; color: var(--ink-2); }
+.hsrate { margin-top: 6px !important; color: var(--pri-ink) !important; }
+.merow span [lang="ja"], .merow span .bs { display: inline; }
+.hscard .hscs { letter-spacing: 0.04em; }

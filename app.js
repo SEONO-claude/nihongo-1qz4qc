@@ -341,6 +341,7 @@ function newQuiz() {
     : state.quizMode === 'kanji' ? buildKanjiQuiz(state.quizGrade, progress.wrongKanji)
     : state.quizMode === 'review' ? dueKeys().slice(0, 10).map(questionFromKey).filter(Boolean)
     : state.quizMode === 'mini' ? buildMini(wrong)
+    : state.quizMode === 'hansori' ? (state.hsPhase === 'run' ? buildHansori(state.hsId) : [])
     : state.quizMode === 'friend' ? buildFriendQuiz(progress.wrongKanji)
     : state.quizMode === 'fix' ? buildFixQuiz()
     : state.quizMode === 'place' ? buildPlacement()
@@ -436,7 +437,7 @@ function quizBusy() {
   const qz = state.quiz
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
-const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend']
+const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori']
 function go(view, fromHistory) {
   if (view !== state.view && quizBusy() && !confirm('수업을 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState({ v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history.pushState({ v: view }, '')
@@ -780,7 +781,7 @@ function kanjiView() {
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 란도셀" width="1680" height="720">
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
-  <div class="panel melist"><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.rules || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button><button class="merow" data-act="startFriend"><span><b>닮은 한자어, 다른 뜻</b><small>우리말과 글자는 같고 뜻이 다른 낱말 · ${friendList().filter(x => progress.learnedKanji.includes('fk:' + x[0])).length} / ${friendList().length}</small></span><i aria-hidden="true">›</i></button></div>
+  <div class="panel melist"><button class="merow" data-act="startHansori"><span><b>한국 소리로 찾기</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음이 일본에서는 어떤 소리인지</small></span><i aria-hidden="true">›</i></button><button class="merow" data-act="startSound"><span><b>한국 소리로 읽기</b><small>받침으로 음독 짐작하기 · ${Object.values(progress.rules || {}).filter(x => x.post !== undefined).length} / ${SOUND.length}</small></span><i aria-hidden="true">›</i></button><button class="merow" data-act="startFriend"><span><b>닮은 한자어, 다른 뜻</b><small>우리말과 글자는 같고 뜻이 다른 낱말 · ${friendList().filter(x => progress.learnedKanji.includes('fk:' + x[0])).length} / ${friendList().length}</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
   <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
   ${state.kanji && KANJI[state.kanji] ? `<div class="panel" id="kdetail">${kanjiInfo(state.kanji)}</div>` : ''}
@@ -1492,12 +1493,12 @@ function stageDoneView() {
 // 문제를 푸는 동안에는 앱 머리줄이 없으므로 소리 버튼을 문제 화면 머리에도 둔다
 const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-act="music"></button><button class="soundbtn" data-act="sound"></button></span>'
 function quizHeader() {
-  if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend'].includes(state.quizMode)) {
+  if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
     const H = { sound: ['pink', '한국 소리로 읽기', SL ? SL.name : `받침 규칙 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
-      friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
+      hansori: ['leaf', '한국 소리로 찾기', hsGroup(state.hsId) && state.hsPhase !== 'list' ? hsGroup(state.hsId).name : '소리표', { list: '찾기', learn: '배우기', run: '10문제' }[state.hsPhase] || '찾기'], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '월반 시험', '실력 진단', '12문제로 시작 학년 찾기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
-      ${state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>`}
+      ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="${state.hsPhase === 'list' ? 'soundExit' : 'hsList'}" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" data-go="home" aria-label="홈으로">${icon('left')}</button>`}
       <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
   }
   if (state.quizMode === 'stage') {
@@ -1545,6 +1546,8 @@ function quizView() {
     <div class="gempty">${mascot('think')}<p><b>${state.mockLevel} 실력 체크</b><br>${['N5', 'N4'].includes(state.mockLevel) ? '문자 10 · 문법 15 · 표현 5' : '문자 10 · 문법 20'}, 모두 30문제<br>10분쯤 걸려요</p>
     <ul><li>JLPT의 <b>문자·문법</b> 부분만 점검해요. 독해·청해는 들어 있지 않아요</li><li>문제마다 바로 정답을 알려 줘요</li><li>중간에 나가면 이번 점수는 남지 않아요</li></ul>
     <button class="btn pri" data-act="mockGo">시작하기</button></div></div>`
+  if (state.quizMode === 'hansori' && state.hsPhase === 'list') return quizHeader() + hsListView()
+  if (state.quizMode === 'hansori' && state.hsPhase === 'learn') return quizHeader() + hsLearnView()
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
   if (state.quizMode === 'sound' && state.soundPhase === 'learn') return quizHeader() + soundLearnView()
   if (!qz.t0) qz.t0 = Date.now()
@@ -1718,7 +1721,7 @@ const SOUND_TEXT = {
   k: ['한국어로 ㄱ 받침이면 일본어 음독은 く나 き로 끝나요.', '대부분 く이고, せき·てき·れき처럼 앞이 え단이면 き예요.'],
   ng: ['한국어로 ㅇ 받침이면 일본어 음독은 길게 끌어요.', 'ん이 아니라 う나 い로 끝나요. 강은 かん이 아니라 こう예요.'],
   p: ['한국어로 ㅂ 받침이면 일본어 음독은 대부분 길게 う로 끝나요.', '십(十) じゅう, 급(急) きゅう처럼요. 입(立) りつ, 잡(雑) ざつ처럼 つ로 읽는 글자도 있어요.'],
-  tt: ['앞 글자가 ㄱ 받침이고 뒤가 ㄱ으로 시작하면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤 글자가 か·さ·た·は행이면 <span class="nw">つ·ち가</span> っ로 바뀌어요. 우리말로는 ㄱ·ㅎ, ㅅ·ㅈ·ㅊ, ㄷ·ㅌ, ㅍ으로 시작하는 글자예요.', '이때 は행은 ぱ행이 돼요. 発表: はつ + ひょう → はっぴょう'],
+  tt: ['앞 글자가 ㄱ 받침이고 뒤 글자가 か행(우리말 ㄱ·ㅎ)이면 く가 っ로 바뀌어요.', '앞 글자가 ㄹ 받침이고 뒤 글자가 か·さ·た·は행이면 <span class="nw">つ·ち가</span> っ로 바뀌어요. 우리말로는 ㄱ·ㅎ, ㅅ·ㅈ·ㅊ, ㄷ·ㅌ, ㅍ으로 시작하는 글자예요.', '이때 は행은 ぱ행이 돼요. 発表: はつ + ひょう → はっぴょう', '뒤 글자가 탁음이면 바뀌지 않아요. 活動 かつどう'],
 }
 function soundLearnView() {
   const L = soundById(state.soundId), t = SOUND_TEXT[L.id], odd = soundWords()[L.id].odd.filter(x => x.g <= 6).slice(0, 3)
@@ -2022,6 +2025,10 @@ const ACTIONS = {
     saveProgress(); SFX.tap()
   },
   mockGo() { state.mockIntro = false; state.quiz.qStart = Date.now(); window.scrollTo(0, 0) },
+  startHansori() { history.pushState({ v: 'quiz' }, ''); Object.assign(state, { quizMode: 'hansori', hsPhase: 'list', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
+  hsList() { state.hsPhase = 'list'; newQuiz(); window.scrollTo(0, 0) },
+  hsOpen(btn) { state.hsId = btn.dataset.id; state.hsPhase = 'learn'; newQuiz(); window.scrollTo(0, 0) },
+  hsRun() { state.hsPhase = 'run'; newQuiz(); window.scrollTo(0, 0) },
   startFriend() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'friend'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startFix() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'fix'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startPlace() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'place'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
@@ -2310,3 +2317,11 @@ try {
     }).catch(() => {})
   }
 } catch { /* 서비스 워커를 쓸 수 없는 곳 */ }
+
+// 한국 소리로 찾기: 글자를 넣는 대로 아래에 보여 준다 (화면을 다시 그리지 않아 글자가 끊기지 않는다)
+document.addEventListener('input', e => {
+  if (e.target.id !== 'hsq') return
+  state.hsq = e.target.value
+  const out = document.getElementById('hsout')
+  if (out) { out.innerHTML = hsFind(state.hsq); wrapPhrases(out) }
+})
