@@ -658,6 +658,7 @@ function homeView() {
   ${correctionCardHTML()}
   ${missionsHTML(t, goal)}
   ${soriCardHTML()}
+  <div class="corkboard">
   ${growthHTML(false)}
   ${nextGoal}
   <div class="homegrid">${dueN ? '' : reviewCardHTML()}${mockCardHTML()}</div>
@@ -667,6 +668,7 @@ function homeView() {
     ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
     ${bar('회화 장면 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
     ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
+  </div>
   </div>
   ${offlineReady ? '<p class="sub offline">인터넷 없이도 열 수 있어요</p>' : ''}`
 }
@@ -793,7 +795,7 @@ function highView() {
   return `${wordSeg('kanji')}
   <section class="banner">
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
-    ${mascot('mascot', 'bcat')}
+    ${mascot('think', 'bcat')}
     <div class="banner-text"><h1>고등 한자</h1><p><span class="num">${progress.seenHigh.length} / ${[10, 11, 12].reduce((n, g) => n + highList(g).length, 0)}</span>개를 봤어요</p></div>
   </section>
   <div class="tabs">${tabs}</div>
@@ -808,7 +810,7 @@ function kanjiBanner(title) {
   const openK = kanjiGrades().filter(g => g <= 9 && isOpen('kanji', g)).reduce((n, g) => n + kanjiList(g).length, 0)
   return `${seg}<section class="banner">
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
-    ${mascot('mascot', 'bcat')}
+    ${mascot('think', 'bcat')}
     <div class="banner-text"><h1>${title}</h1><p>열린 한자 <span class="num">${openK} / ${Object.keys(KANJI).length}</span>자</p></div>
   </section>`
 }
@@ -829,7 +831,7 @@ function kanjiView() {
   return `${wordSeg('kanji')}
   <section class="banner">
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
-    ${mascot('mascot', 'bcat')}
+    ${mascot('think', 'bcat')}
     <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
   </section>
   <div class="panel melist"><button class="merow" data-go="sori"><span><b>발음 공식</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
@@ -1083,7 +1085,7 @@ function grammarView() {
     const n = l === 'saved' ? saved.length : GRAMMAR.filter(g => g.level === l).length
     return `<button class="${lv === l ? 'on' : ''}" data-act="grammarLevel" data-level="${l}">${l === 'saved' ? '★ 저장' : l}<span class="num">${n}</span></button>`
   }).join('')
-  const ghero = `<div class="ghero">${mascot('mascot')}<div><h1>JLPT 문법</h1><p>주제별로 묶어 보고, 헷갈리는 짝까지 한 번에 · 어려운 건 ☆로 모아 두기</p></div></div>`
+  const ghero = `<div class="ghero">${mascot('think')}<div><h1>JLPT 문법</h1><p>주제별로 묶어 보고, 헷갈리는 짝까지 한 번에 · 어려운 건 ☆로 모아 두기</p></div></div>`
   const quizOpen = lv === 'saved' || isOpen('grammar', lv)
   const list = lv === 'saved' ? GRAMMAR.filter(g => saved.includes(g.id)) : GRAMMAR.filter(g => g.level === lv)
   const seen = list.filter(g => progress.seenGrammar.includes(g.id)).length
@@ -1479,7 +1481,7 @@ function questView() {
         ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div><p class="rnote">칸 아래 숫자는 그 학기 한자 가운데 맞혀 본 수예요. 통과한 뒤에도 다시 들어가면 새 한자가 먼저 나와요</p></section>`
   }).join('')
   return `
-  <div class="questhead">${mascot('mascot')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
+  <div class="questhead">${mascot('cheer')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
     <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">상장 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
   <div class="questbar"><button class="btn pri" data-act="questContinue">이어서 수업</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
   ${schools}
@@ -1988,7 +1990,7 @@ function pick(i) {
 function studyView() {
   const last = STUDY[progress.lastSubject] ? progress.lastSubject : '', g = hsNext(), done = HS_GROUPS.filter(x => hsBest(x.id) >= 8).length + Object.values(progress.rules || {}).filter(x => x.post !== undefined).length, seenK = progress.seenKanji.filter(c => KANJI[c]).length
   // 공책마다 같은 반 고양이가 한 마리씩 앉는다 (아직 친구가 적으면 단짝이 표정을 바꿔 앉는다)
-  const mates = CATS.filter(catOpen), poses = ['mascot', 'think', 'cheer', 'mascot']; let k = 0
+  const all = CATS.filter(catOpen), rest = all.filter(c => c.id !== buddy().id), mates = rest.length >= 4 ? rest : all, poses = ['think', 'cheer', 'sad', 'party']; let k = 0
   const nb = () => { const i = k++; return catFace(mates[i % mates.length], i < mates.length ? 'mascot' : poses[i % 4]) }
   const card = (v, n, d, a, b) => `<button class="stcard nb-${v}" data-go="${v}"><span class="nbl"><b>${n}</b><span>${d}</span><small class="num">${v === 'cards' ? '한자 ' : ''}${a} / ${b}</small></span><img class="nbcat" src="${nb()}" alt="" width="320" height="320"></button>`
   return `<div class="ghero sorihero">${mascot('mascot')}<div><h1>자습실</h1><p>수업에서 막힌 과목을 골라 채워요</p></div></div>

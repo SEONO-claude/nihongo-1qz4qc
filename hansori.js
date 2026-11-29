@@ -264,7 +264,7 @@ const jaTag = t => t.replace(/([ぁ-ゖー一-龥]+)/g, '<span lang="ja">$1</spa
 function soriView() {
   const tab = state.soriTab || 'find', done = HS_GROUPS.filter(g => hsBest(g.id) >= 8).length, rules = Object.values(progress.rules || {}).filter(x => x.post !== undefined).length
   const t = hsToday()
-  const head = `<div class="ghero sorihero">${mascot('mascot')}<div><h1>발음 공식</h1><p>아는 한자음으로 일본어를 읽어요<br><b class="num">${done + rules}</b> / ${HS_GROUPS.length + SOUND.length}개 익힘</p></div></div>
+  const head = `<div class="ghero sorihero">${mascot('cheer')}<div><h1>발음 공식</h1><p>아는 한자음으로 일본어를 읽어요<br><b class="num">${done + rules}</b> / ${HS_GROUPS.length + SOUND.length}개 익힘</p></div></div>
     <div class="seg seg3">${[['find', '찾기'], ['learn', '배우기'], ['table', '공식표']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="soriTab" data-tab="${k}">${n}</button>`).join('')}</div>`
   if (tab === 'find') return head + `
     <div class="panel hstoday"><div class="eyebrow">오늘의 공식</div><p class="hsbig">${t.h} <i aria-hidden="true">→</i> <span lang="ja">${t.on}</span></p>

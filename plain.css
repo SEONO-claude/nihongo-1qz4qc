@@ -438,3 +438,25 @@ main .panel:has(.mockintro) { border-top: 0; }
 .qcard.tightest .qhead .mascot { display: none; }
 .qcard.tightest .qhead { padding-top: 0; padding-bottom: 0; }
 .qcard.tightest .bubble { border-width: 0; }
+/* v96 */
+button.gradbadge { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--pri-ink); font: 400 15px/1.3 var(--round); }
+.hero .hero-mascot .says { top: 38px; }
+/* 홈 아래쪽: 교실 뒤 게시판에 붙은 종이 */
+:root { --cork: #e3b878; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cork: #5a4128; } }
+:root[data-theme="dark"] { --cork: #5a4128; }
+.corkboard { margin: 0 -16px 20px; padding: 24px 14px 8px; border: solid var(--tray); border-width: 10px 0; background: var(--cork); }
+main .corkboard .panel { position: relative; margin: 0 0 24px; padding: 18px 16px 14px; border: 0; background: var(--card); overflow: visible; }
+.corkboard .panel::before { content: ""; position: absolute; left: 50%; top: -9px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--pri); border: 3px solid var(--pri-d); }
+.corkboard .panel:nth-child(even)::before { background: var(--hat); border-color: var(--hat-d); }
+.corkboard .homegrid { margin: 0; }
+.corkboard .panel > .hd, .corkboard .panel > .eyebrow { padding-left: 0; padding-right: 0; padding-top: 0; }
+.corkboard .panel > .actions { padding-bottom: 0; }
+/* 결과: 보상도 가운데로 */
+.levelup, .newcat, .mockres, .talkstampwin { align-items: center; text-align: center; justify-content: center; }
+.newopen { text-align: left; }
+.newcat img { width: 150px; height: 150px; object-fit: contain; }
+/* 모의고사 안내: 왼쪽 줄을 하나로 */
+.mockintro, .mockintro .gempty, .gempty.mockintro { padding-left: 16px; padding-right: 16px; }
+.mockintro > *, .mockintro p { margin-left: 0; padding-left: 0; }
+.mockintro ul { margin: 0; padding-left: 20px; }
