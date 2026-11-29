@@ -1591,7 +1591,8 @@ function quizView() {
     const placed = built.map((pi, k) => `<button class="opiece" data-act="unplace" data-k="${k}" lang="ja" ${answered ? 'disabled' : ''}>${q.order.parts[pi]}</button>`).join('')
     const pool = q.order.mix.map(pi => built.includes(pi) ? `<span class="opiece ghost" aria-hidden="true">${q.order.parts[pi]}</span>`
       : `<button class="opiece" data-act="place" data-p="${pi}" lang="ja" ${answered ? 'disabled' : ''}>${q.order.parts[pi]}</button>`).join('')
-    body = `<div class="oline${answered ? (ok ? ' ok' : ' miss') : ''}">${placed || '<span class="ohint">아래 조각을 눌러 여기에 차례로 놓아요</span>'}</div>
+    // 모두 놓았을 때의 높이를 처음부터 잡아 둔다 (놓는 동안 아래가 움직이지 않게)
+    body = `<div class="oslot"><div class="oline oghost" aria-hidden="true">${q.order.mix.map(pi => `<span class="opiece">${q.order.parts[pi]}</span>`).join('')}</div><div class="oline${answered ? (ok ? ' ok' : ' miss') : ''}">${placed || '<span class="ohint">아래 조각을 눌러 여기에 차례로 놓아요</span>'}</div></div>
       ${answered ? '' : `<div class="opool">${pool}</div>`}
       ${answered ? '' : `<button class="btn pri ocheck" data-act="checkOrder" ${built.length === q.order.parts.length ? '' : 'disabled'}>확인</button>`}`
   }
@@ -1815,7 +1816,8 @@ function againHTML(qz) {
 function fitQuestion() {
   const card = document.querySelector('body.quizzing .qcard'), qz = state.quiz
   const cur = qz && qz.list && qz.list[qz.i]
-  if (!card || !qz || qz.picked !== null || qz.tightAt === cur) return
+  if (!card || !qz || qz.picked !== null || qz.fitAt === cur) return
+  qz.fitAt = cur
   // 낱말 덩어리가 한 줄에 안 들어가면 보기 글자를 조금 줄인다
   if ([...card.querySelectorAll('.choice .bs')].some(b => b.getClientRects().length && b.offsetHeight > 1.6 * parseFloat(getComputedStyle(b).lineHeight))) { qz.smallAt = cur; card.classList.add('smallch') }
   const over = () => card.getBoundingClientRect().bottom + window.scrollY + 8 > innerHeight
@@ -2069,6 +2071,7 @@ const ACTIONS = {
   hsOpen(btn) { enterSub(); Object.assign(state, { quizMode: 'hansori', hsId: btn.dataset.id, hsPhase: 'learn', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
   hsRun() { state.hsPhase = 'run'; newQuiz(); window.scrollTo(0, 0) },
   hsAll() { enterSub(); Object.assign(state, { quizMode: 'hansori', hsId: 'all', hsPhase: 'run', view: 'quiz' }); newQuiz(); render(); window.scrollTo(0, 0); return true },
+  hsMoreRow() { state.hsMore = state.hsMore === state.hsId ? '' : state.hsId },
   soriTab(btn) { state.soriTab = btn.dataset.tab; state.soriPick = null },
   soriIni(btn) { state.soriIni = btn.dataset.ini; state.soriPick = null },
   soriPick(btn) { state.soriPick = state.soriPick === btn.dataset.h ? null : btn.dataset.h; setTimeout(() => { const p = document.querySelector('.soripick'); if (p) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 30) },
@@ -2365,6 +2368,7 @@ try {
 document.addEventListener('input', e => {
   if (e.target.id !== 'hsq') return
   state.hsq = e.target.value
+  if (!state.hsq.trim()) state.hsLast = ''
   const out = document.getElementById('hsout')
   if (out) { out.innerHTML = hsResult(state.hsq); wrapPhrases(out) }
 })
