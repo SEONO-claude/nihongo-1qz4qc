@@ -2344,8 +2344,7 @@ document.addEventListener('click', e => {
 // 연습장 칸이 튀어나오고 → 안내선이 그어지고 → 미케가 올라오고 → 日 도장이 쾅 → 제목이 한 글자씩
 // 아이폰은 화면을 눌러야 소리가 나므로, "눌러서 시작"을 누를 때 팡파르와 배경음악이 함께 시작된다
 function showOpening() {
-  try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }
-  if (progress.openedOn === todayStr()) return   // 하루 첫 실행에만 오프닝
+  try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }   // 앱을 새로 열 때마다 한 번. 새로고침에는 다시 나오지 않는다
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
   const s = monthDays().length
   const title = '미묘한 일본어'
