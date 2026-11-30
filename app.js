@@ -331,6 +331,10 @@ const IMAGES = window.APP_IMAGES || {
   home: 'images/home.webp', kanji: 'images/kanji.webp', quiz: 'images/quiz.webp',
   mascot: 'images/mascot.webp', think: 'images/mascot-think.webp', cheer: 'images/mascot-cheer.webp',
   sad: 'images/mascot-sad.webp', party: 'images/mascot-party.webp',
+  'op-board': 'images/op-board.webp',
+  'op-title': 'images/op-title.webp',
+  'op-neko': 'images/op-neko.webp',
+  'op-mike': 'images/op-mike.webp',
 }
 // 고양이 친구들 (묶은 페이지에서는 APP_IMAGES에 이미 들어 있다)
 for (const id of ['kuro', 'shiro', 'mikan', 'moka', 'hachi', 'gin', 'tora', 'maru', 'sabi', 'mofu']) {
@@ -1484,7 +1488,6 @@ const SCHOOL_ICON = {
 }
 function schoolIcon(id) { return SCHOOL_ICON[id] || SCHOOL_ICON.elem }
 
-const PAW = '<svg class="pawsvg" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.6" rx="5.2" ry="4.3"/><ellipse cx="5.9" cy="10.2" rx="2.1" ry="2.5" transform="rotate(-18 5.9 10.2)"/><ellipse cx="9.7" cy="6.6" rx="2.2" ry="2.7" transform="rotate(-6 9.7 6.6)"/><ellipse cx="14.3" cy="6.6" rx="2.2" ry="2.7" transform="rotate(6 14.3 6.6)"/><ellipse cx="18.1" cy="10.2" rx="2.1" ry="2.5" transform="rotate(18 18.1 10.2)"/></svg>'
 const LOCK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z"/></svg>'
 function starsHTML(n) { return n ? `<span class="gmark g${n}" aria-label="성적 ${gradeOf(n)}">${gradeOf(n)}</span>` : '' }
 
@@ -2428,54 +2431,124 @@ document.addEventListener('click', e => {
 }, true)
 
 // ───── 오프닝: 앱을 켤 때 한 번 ─────
-// 연습장 칸이 튀어나오고 → 안내선이 그어지고 → 미케가 올라오고 → 日 도장이 쾅 → 제목이 한 글자씩
+const OPENING_TITLE_STROKES = [
+  ["M9 23 L54 21 L55 78 L9 79 Z","translate(20 20) scale(2)",17,30,350],
+  ["M81 7 C80 36 82 66 81 97","translate(20 20) scale(2)",17,30,390],
+  ["M22 11 L79 9 L78 47 L23 49 Z","translate(238 24) scale(2)",17,30,420],
+  ["M38 61 L37 84","translate(238 24) scale(2)",17,20,460],
+  ["M63 60 L63 84","translate(238 24) scale(2)",17,20,480],
+  ["M5 87 C34 84 66 85 96 85","translate(238 24) scale(2)",17,30,510],
+  ["M25 8 L43 7","translate(456 20) scale(2)",17,20,550],
+  ["M9 24 C26 22 40 22 57 22","translate(456 20) scale(2)",17,30,570],
+  ["M20 46 A13 13 0 1 1 46 46 A13 13 0 1 1 20 46","translate(456 20) scale(2)",17,40,610],
+  ["M77 5 L78 66","translate(456 20) scale(2)",17,20,650],
+  ["M79 36 L95 35","translate(456 20) scale(2)",17,20,680],
+  ["M22 70 L22 93 C42 93 64 93 86 91","translate(456 20) scale(2)",17,30,710],
+  ["M11 28 A20 19 0 1 1 51 28 A20 19 0 1 1 11 28","translate(720 24) scale(2)",17,40,750],
+  ["M80 5 L79 50","translate(720 24) scale(2)",17,20,790],
+  ["M22 61 L80 60 L79 76 L23 77 L23 94 C44 94 64 93 85 92","translate(720 24) scale(2)",17,40,820],
+  ["M24 8 L25 43 L75 42 L76 7","translate(938 20) scale(2)",17,30,870],
+  ["M25 25 L75 24","translate(938 20) scale(2)",17,20,900],
+  ["M50 44 L50 59","translate(938 20) scale(2)",17,20,930],
+  ["M5 61 C34 58 66 59 95 59","translate(938 20) scale(2)",17,30,960],
+  ["M22 74 L22 95 C42 95 62 94 83 93","translate(938 20) scale(2)",17,30,990],
+  ["M6 53 A24 25 0 1 1 54 53 A24 25 0 1 1 6 53","translate(1156 24) scale(2)",17,40,1030],
+  ["M82 5 C82 34 83 66 82 97","translate(1156 24) scale(2)",17,30,1070],
+  ["M81 52 L62 53","translate(1156 24) scale(2)",17,20,1110],
+]
+const OPENING_NEKO_STROKES = [
+  ["M34 5 C28 17 18 26 6 32","translate(40 190) scale(3.9)",15,50,1260],
+  ["M13 9 C40 28 43 74 33 91 C31 95 26 93 20 88","translate(40 190) scale(3.9)",15,70,1330],
+  ["M34 40 C27 53 17 62 5 69","translate(40 190) scale(3.9)",15,50,1410],
+  ["M44 22 L97 21","translate(40 190) scale(3.9)",15,40,1480],
+  ["M60 7 L61 36","translate(40 190) scale(3.9)",15,40,1540],
+  ["M81 6 L80 36","translate(40 190) scale(3.9)",15,40,1600],
+  ["M50 48 L52 94","translate(40 190) scale(3.9)",15,40,1660],
+  ["M50 49 L93 47 L92 94","translate(40 190) scale(3.9)",15,50,1720],
+  ["M71 49 L71 91","translate(40 190) scale(3.9)",15,40,1790],
+  ["M52 69 L91 68","translate(40 190) scale(3.9)",15,40,1850],
+  ["M53 91 L91 90","translate(40 190) scale(3.9)",15,40,1910],
+  ["M26 5 C28 34 27 66 26 96","translate(90 40) scale(1.3)",30,120,2320],
+  ["M7 30 L41 25 C33 44 20 62 6 78 C24 52 50 32 68 33 C90 35 93 62 84 80 C76 95 56 95 57 83 C58 72 78 74 95 93","translate(90 40) scale(1.3)",30,190,2460],
+  ["M22 20 C44 13 62 13 80 20 C75 25 69 29 64 34","translate(268 40) scale(1.3)",30,120,2670],
+  ["M20 60 C10 84 34 91 86 82","translate(268 40) scale(1.3)",30,90,2810],
+]
+
+function openingStrokes(strokes) {
+  return strokes.map(([shape, transform, width, time, delay]) =>
+    `<path d="${shape}" transform="${transform}" stroke-width="${width}" pathLength="1" style="animation-duration:${time}ms;animation-delay:${delay}ms"/>`).join('')
+}
+
+function openingDate() {
+  const [year, month, day] = todayStr().split('-').map(Number)
+  const kanji = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+  const number = n => n < 10 ? kanji[n] : (n >= 20 ? kanji[Math.floor(n / 10)] : '') + '十' + kanji[n % 10]
+  const weekday = '日月火水木金土'[new Date(year, month - 1, day).getDay()]
+  return `${number(month)}月${number(day)}日 ${weekday}曜日`
+}
+
 // 아이폰은 화면을 눌러야 소리가 나므로, 소리 켜고 시작할 때만 시작음과 배경음악을 튼다
 function showOpening() {
-  try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }   // 앱을 새로 열 때마다 한 번. 새로고침에는 다시 나오지 않는다
-  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const s = monthDays().length
-  const title = '미묘한 일본어'
+  try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }
+  const cat = buddy()
+  const school = outfit()
+  const picture = cat.id === 'mike' && school === 'elem' ? IMAGES['op-mike'] : catImage(cat)
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const el = document.createElement('div')
   el.id = 'opening'
   el.setAttribute('role', 'dialog')
+  el.setAttribute('aria-modal', 'true')
   el.setAttribute('aria-label', '미묘한 일본어 시작 화면')
+  el.style.setProperty('--op-board-image', `url("${IMAGES['op-board']}")`)
   el.innerHTML = `
-    <div class="op-petals" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="--l:${(i * 37) % 100}%;--d:${((i * 0.43) % 3).toFixed(2)}s;--t:${5 + (i % 5)}s;--s:${9 + (i % 4) * 3}px;--c:${PETAL_COLORS[i % 3]}"></i>`).join('')}</div>
-    <div class="op-cell">
-      <div class="op-inner">
-        <svg class="op-guide" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4V96" pathLength="1"/><path d="M4 50H96" pathLength="1"/></svg>
-        <img class="op-mascot" src="${catImage(buddy())}" alt="" width="320" height="320">
-      </div>
-      <span class="op-hanko">${PAW}</span>
+    <div class="op-writing">
+      <h1 class="op-title">
+        <span class="op-title-text">미묘한 일본어</span>
+        <svg viewBox="0 0 1400 240" aria-hidden="true">
+          <mask id="op-title-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1400" height="240">${openingStrokes(OPENING_TITLE_STROKES)}</mask>
+          <image href="${IMAGES['op-title']}" width="1400" height="240" mask="url(#op-title-mask)"/>
+        </svg>
+      </h1>
+      <svg class="op-neko" viewBox="20 10 440 600" aria-hidden="true">
+        <mask id="op-neko-mask" maskUnits="userSpaceOnUse" x="20" y="10" width="440" height="600">${openingStrokes(OPENING_NEKO_STROKES)}</mask>
+        <image href="${IMAGES['op-neko']}" x="20" y="10" width="440" height="600" mask="url(#op-neko-mask)"/>
+      </svg>
+      <p class="op-tag"><span>뜻은 알죠.</span> <span>읽는 법만 고쳐요</span></p>
+      <img class="op-mascot" data-cat="${cat.id}" data-school="${school}" src="${picture}" alt="">
     </div>
-    <h1 class="op-title">${[...title].map((c, i) => c === ' ' ? '<span class="sp"> </span>' : `<span style="--i:${i}">${c}</span>`).join('')}</h1>
-    <p class="op-tag">뜻은 알죠. 읽는 법만 고쳐요</p>
-    <p class="op-sub"><span class="lvchip">미묘학교 ${!progress.placed && clearedCount() === 0 ? '편입생' : rankName()}</span>${s >= 2 ? `<span class="op-streak">이번 달 ${s}일 출석</span>` : ''}</p>
-    <div class="op-btns"><button class="btn pri op-start" data-snd="on">소리 켜고 시작</button><button class="btn op-quiet" data-snd="off">조용히 시작</button></div>`
-  document.body.appendChild(el)
+    <div class="op-tray">
+      <button type="button" class="op-start" data-snd="on">소리 켜고 시작</button>
+      <button type="button" class="op-quiet" data-snd="off">조용히 시작</button>
+    </div>
+    <div class="op-date" lang="ja"><span>${openingDate()}</span><span>日直　${cat.jp}</span></div>`
+  const title = el.querySelector('.op-title')
+  title.querySelector('image').addEventListener('error', () => title.classList.add('fallback'))
+  const background = [...document.querySelectorAll('body > .top, body > #app, body > .tabbar')].filter(node => !node.inert)
+  background.forEach(node => { node.inert = true })
   document.documentElement.classList.add('opening')
-  // 도장이 찍히는 순간 꽃잎이 터진다
-  setTimeout(() => { const h = el.querySelector('.op-hanko'); if (h && el.isConnected) { const [x, y] = centerOf(h); confetti(x, y, 30) } }, reduce ? 0 : 1080)
-  const close = e => {
-    if (el.classList.contains('out')) return
-    const b = e.target.closest('[data-snd]')
-    if (!b) return
-    const on = b.dataset.snd === 'on'
+  document.body.appendChild(el)
+  const finish = () => {
+    el.remove()
+    background.forEach(node => { node.inert = false })
+    document.documentElement.classList.remove('opening')
+  }
+  el.addEventListener('click', e => {
+    const button = e.target.closest('[data-snd]')
+    if (!button || el.classList.contains('out')) return
+    el.classList.add('out')
+    try { sessionStorage.setItem('opened', '1') } catch { /* 무시 */ }
+    const on = button.dataset.snd === 'on'
     progress.music = on; progress.sound = on
     if (on) { buildSfx(); SFX.open(); playBgm() }
     else { stopSfx(); stopBgm() }
     updateTop()
     progress.openedOn = todayStr(); saveProgress()
-    el.classList.add('out')
-    try { sessionStorage.setItem('opened', '1') } catch { /* 무시 */ }
-    confetti(innerWidth / 2, innerHeight * 0.45, 46)
-    setTimeout(() => { el.remove(); document.documentElement.classList.remove('opening') }, 560)
-  }
-  el.addEventListener('click', close)
+    if (reducedMotion.matches) finish()
+    else setTimeout(finish, 900)
+  })
   el.querySelector('.op-start').focus({ preventScroll: true })
 }
 
-// 예전 기록으로 이미 딴 배지는 조용히 채워 둔다
 checkBadges(); saveProgress()
 
 // 화면을 먼저 그린다. 오프라인 준비가 실패해도 앱은 열려야 한다.

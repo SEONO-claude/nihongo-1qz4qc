@@ -589,36 +589,103 @@ td .ko { display: block; color: var(--ink-2); font-size: 13px; }
 
 /* ───── 오프닝 (앱을 켤 때) ───── */
 html.opening, html.opening body { overflow: hidden; }
-#opening { --acc: var(--pink); --acc-d: var(--pink-d); --acc-t: var(--pink-t); position: fixed; inset: 0; z-index: 35; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 24px calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--bg); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 44px 44px; background-position: center; text-align: center; cursor: pointer; overflow: hidden; -webkit-user-select: none; user-select: none; }
-#opening.out { animation: opOut 560ms var(--ease) forwards; pointer-events: none; }
-.op-cell { position: relative; width: min(58vw, 240px); aspect-ratio: 1; animation: opCellIn 620ms var(--spring) 80ms both, opShake 360ms ease-out 1000ms; }
-.op-inner { position: absolute; inset: 0; border-radius: 3px; background: var(--card); border: 3px solid var(--pink-t); border-bottom: 10px solid var(--pink); overflow: hidden; }
-.op-guide { position: absolute; inset: 0; width: 100%; height: 100%; }
-.op-guide path { fill: none; stroke: #f6c9d6; stroke-width: 1.2; stroke-dasharray: 1; stroke-dashoffset: 1; animation: opDraw 420ms var(--ease) forwards; }
-.op-guide path:first-child { animation-delay: 380ms; }
-.op-guide path:last-child { animation-delay: 520ms; }
-.op-mascot { position: absolute; left: 50%; bottom: -16%; width: 100%; height: auto; transform: translate(-50%, 110%); animation: opMascot 700ms var(--spring) 560ms forwards; }
-.op-hanko { position: absolute; top: -18px; right: -18px; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #d2402e; color: #fff9f0; box-shadow: inset 0 0 0 5px #d2402e, inset 0 0 0 8px #fff9f0; font-family: var(--mincho); font-size: 36px; font-weight: 700; --r: -14deg; animation: stampIn 520ms var(--spring) 900ms both; }
-.op-title { margin: 18px 0 0; font-family: var(--round); font-size: clamp(34px, 10vw, 46px); font-weight: 400; line-height: 1.1; color: var(--ink); }
-.op-title span { display: inline-block; animation: opRise 520ms var(--spring) calc(1200ms + var(--i) * 70ms) both; }
-.op-title .sp { width: 0.3em; }
-.op-sub { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; animation: opFade 500ms var(--ease) 1750ms both; }
-.op-streak { padding: 2px 12px; border-radius: 2px; background: var(--sun-t); color: var(--sun-ink); font-family: var(--round); font-size: 14px; line-height: 24px; }
-.op-start { min-width: 200px; font-size: 18px; animation: opPulse 1600ms ease-in-out 2200ms infinite; }
-.op-petals { position: absolute; inset: 0; pointer-events: none; }
-.op-petals i { position: absolute; top: -24px; left: var(--l); width: var(--s); height: var(--s); border-radius: 60% 0 60% 0; background: var(--c); opacity: 0.85; animation: opFall var(--t) linear calc(1100ms + var(--d)) infinite both; }
-@keyframes opCellIn { 0% { transform: scale(0.2) rotate(-12deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
-@keyframes opShake { 0%, 100% { translate: 0 0; } 25% { translate: 0 6px; } 50% { translate: 0 -3px; } 75% { translate: 0 2px; } }
-@keyframes opDraw { to { stroke-dashoffset: 0; } }
-@keyframes opMascot { to { transform: translate(-50%, 0); } }
-@keyframes opRise { 0% { transform: translateY(24px) scale(0.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes opFade { 0% { transform: translateY(10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes opPulse { 0%, 100% { scale: 1; } 50% { scale: 1.06; } }
-@keyframes opFall { 0% { transform: translate(0, 0) rotate(0); } 100% { transform: translate(-60px, 110vh) rotate(540deg); } }
-@keyframes opOut { to { opacity: 0; transform: scale(1.08); } }
+#opening {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  clip-path: inset(0);
+  background: #2f6b50 var(--op-board-image) center / cover;
+  color: #fff8ea;
+  font-family: var(--round);
+  user-select: none;
+}
+#opening.out { animation: opWipe 900ms cubic-bezier(.5, 0, .4, 1) forwards; pointer-events: none; }
+.op-writing {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  --op-neko-top: max(17%, calc(env(safe-area-inset-top) + min(70.625vw, 350px) * .171429 + 12px));
+  --op-neko-width: min(46.875vw, 225px);
+}
+.op-title, .op-neko, .op-tag, .op-mascot, .op-date { position: absolute; margin: 0; }
+.op-title { left: 4.375%; top: max(4.8%, env(safe-area-inset-top)); width: min(70.625%, 350px); color: inherit; }
+.op-title svg { display: block; width: 100%; }
+.op-title-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.op-title.fallback svg { visibility: hidden; }
+.op-title.fallback .op-title-text { width: auto; height: auto; overflow: visible; clip-path: none; font-size: clamp(26px, 8vw, 38px); }
+.op-neko { left: 4.375%; top: var(--op-neko-top); width: var(--op-neko-width); }
+#opening mask path {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: opWrite linear both;
+}
+.op-tag {
+  left: 6.25%;
+  top: calc(var(--op-neko-top) + var(--op-neko-width) * 1.363636 + 3.5vw);
+  color: #fff8ea;
+  font-size: clamp(16px, 4.45vw, 19px);
+  line-height: 1.5;
+}
+.op-tag span { display: block; animation: opFade 300ms 1970ms both; }
+.op-tag span + span { color: #ffd04a; animation-duration: 100ms; animation-delay: 2900ms; }
+.op-mascot {
+  right: -11.9vw;
+  bottom: -2.23vw;
+  width: 89vw;
+  height: auto;
+  animation: opRise 500ms 100ms cubic-bezier(.2, .8, .3, 1) both;
+}
+/* 같은 보이는 폭을 맞추되, 그림마다 다른 투명 여백은 바깥으로 흘린다. */
+.op-mascot[data-school="elem"][data-cat="mike"] { right: -3.8vw; bottom: 0; width: 69vw; }
+.op-mascot[data-school="elem"][data-cat="mofu"] { right: -8.4vw; bottom: -2.05vw; width: 82vw; }
+/* 교복은 허리 아래가 분필받이 뒤에 놓인다. */
+.op-mascot:not([data-school="elem"]) { right: -44vw; bottom: -68.4vw; width: 152vw; }
+.op-date {
+  top: max(4.4%, env(safe-area-inset-top));
+  right: 3.75%;
+  display: flex;
+  flex-direction: column;
+  writing-mode: vertical-rl;
+  color: #fff8ea;
+  font: 500 clamp(13px, 4.0625vw, 18px)/1.7 "Klee One", "Klee", var(--jp);
+}
+.op-date span:last-child { margin-top: 2em; }
+.op-tray {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  min-height: clamp(108px, 33.75vw, 145px);
+  padding: 20px 5% max(20px, env(safe-area-inset-bottom));
+  border-top: 7px solid #e0b27c;
+  background: #c98f52;
+}
+.op-tray::before, .op-tray::after { content: ""; position: absolute; top: -14px; left: 6.25%; width: 44px; height: 8px; border-radius: 2px; background: #fffaf0; }
+.op-tray::after { left: calc(6.25% + 52px); width: 30px; background: #ffd04a; }
+.op-tray button {
+  flex: 1;
+  align-self: flex-start;
+  min-height: 52px;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  font: 400 clamp(16px, 5vw, 21px)/1.15 var(--round);
+  background: #fffaf0;
+  color: #2d2620;
+}
+.op-tray .op-quiet { background: #855328; color: #fffaf0; }
+.op-tray button:focus-visible { outline: 2px solid #2d2620; outline-offset: 3px; }
+@keyframes opWrite { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes opFade { from { opacity: 0; } }
+@keyframes opRise { from { transform: translateY(40px); opacity: 0; } }
+@keyframes opWipe { to { clip-path: inset(0 0 0 100%); } }
 @media (prefers-reduced-motion: reduce) {
-  #opening *, #opening { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
-  .op-petals { display: none; }
+  #opening *, #opening.out { animation: none !important; }
 }
 
 /* ───── 소리 설정 창 ───── */
@@ -810,7 +877,6 @@ button.gradbadge { border: 0; cursor: pointer; font-family: var(--round); }
 button.hero-mascot { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; text-align: left; }
 .hero-mascot.hop { animation: catBounce 900ms var(--spring) both; }
 @keyframes catBounce { 0% { transform: translateY(0) scale(1); } 25% { transform: translateY(-22%) scale(1.06, 0.94); } 55% { transform: translateY(0) scale(0.94, 1.06); } 75% { transform: translateY(-6%); } 100% { transform: none; } }
-.op-hanko .pawsvg { width: 40px; height: 40px; fill: #fff9f0; }
 .fixcard { padding: 14px 18px 16px; }
 .fixhead { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .fixhead .fixcat { width: 56px; height: 56px; flex: none; }
@@ -864,8 +930,6 @@ body.quizzing main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 /* 실력 진단 안내 */
 .placehint { font-size: 13px; color: var(--ink-2); }
 .mockintro ul { margin: 8px 0 14px; padding-left: 20px; line-height: 1.8; color: var(--ink-2); }
-.op-btns { display: flex; flex-direction: column; gap: 10px; width: min(280px, 80vw); margin-top: 18px; animation: opFade 420ms var(--ease) 1500ms both; }
-.op-btns .btn { width: 100%; min-height: 52px; }
 
 /* 내 정보 */
 .mehead { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
@@ -878,7 +942,6 @@ body.quizzing main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 .merow span { font-size: 13px; color: var(--ink-3); }
 .merow.danger b { color: var(--bad-ink); }
 .menote { margin: 0; font-size: 14px; line-height: 1.7; color: var(--ink-2); }
-.op-tag { margin: 6px 0 10px; font-size: 15px; color: var(--ink-2); animation: opFade 500ms var(--ease) 1650ms both; }
 .quizlock { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-3); }
 
 /* ───── 6절 배치 점검 ───── */
@@ -947,7 +1010,7 @@ body.quizzing .qcard > .q { flex: 1; display: flex; flex-direction: column; alig
 .tabbar button.on { color: var(--pri-ink); }
 .seg button.on, .tabs button.on { color: var(--pri-ink); }
 /* 3. 이유 없이 계속 움직이는 것은 멈춘다 (지금 칸 깜빡임 하나만 남김) */
-.hero-mascot, .nodemascot, .op-start, .chest.shake { animation: none; }
+.hero-mascot, .nodemascot, .chest.shake { animation: none; }
 .hero-mascot.hop { animation: catBounce 900ms var(--spring) both; }
 /* 4. 창·목록은 튕기지 않고 부드럽게, 튕김은 축하 순간에만 */
 .tabs button, .kcell, .hkrow, .tscene, .opiece, .catcard, .brand .mark img { transition-timing-function: var(--ease); }

@@ -52,7 +52,7 @@ main .panel.qcard { border-top: 1px solid var(--line); }
 .growex > small { padding: 0 0 4px; }
 
 /* 알약 딱지는 글로 */
-.lvchip, .gqlv, .ktag, .placehint, .masterpop, .buddytag, .gradbadge, .op-streak, .memlv span, .mean span, .fno { padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-2); font-family: var(--sans); font-weight: 400; font-size: 13px; line-height: 1.5; }
+.lvchip, .gqlv, .ktag, .placehint, .masterpop, .buddytag, .gradbadge, .memlv span, .mean span, .fno { padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink-2); font-family: var(--sans); font-weight: 400; font-size: 13px; line-height: 1.5; }
 .fno { color: var(--pri-ink); font-weight: 600; }
 .gqlv { margin-left: 8px; }
 .ngprize { display: flex; flex-wrap: wrap; gap: 2px 10px; }
@@ -218,17 +218,10 @@ body.quizzing main .panel.qcard { background: none; }
 .sndscore { justify-content: flex-start; }
 .placedone .btn { width: auto; min-width: 160px; }
 
-/* 내 정보 · 소리 창 · 시작 화면 */
+/* 내 정보 · 소리 창 */
 .mehead { background: none; border: 0; padding: 0 0 12px; }
 .mehead img { display: none; }
 .soundpanel { border-radius: 0; border: 0; border-top: 2px solid var(--rule); background: var(--bg); box-shadow: none; }
-#opening { background: var(--bg); }
-.op-petals { display: none; }
-.op-inner { border-radius: 0; border: 1px solid var(--rule); background: none; }
-.op-guide path { stroke: var(--line); }
-.op-cell { animation: none; }
-.op-start { animation: none; }
-.op-btns .btn { border-radius: 3px; }
 .confetti, .xpfloat { display: none; }
 .view-in { animation: none; }
 #kdetail, .gbody, .combo.pop, .choice.ok, .choice.miss, .done .mascot, .newopen li, .levelup, .newcat img, .talkstampwin { animation: none; }
@@ -411,7 +404,6 @@ body.quizzing main .panel.qcard { background: var(--card); border: 1.5px solid v
 /* 내 정보: 학생증 */
 .mehead { display: flex; align-items: center; gap: 14px; margin: 8px 0 24px; padding: 14px; border: 1.5px solid var(--edge); border-top: 14px solid var(--grass); background: var(--card); }
 .mehead img { display: block; width: 104px; height: 124px; object-fit: contain; object-position: bottom; background: var(--sky); border: 1.5px solid var(--edge); }
-.op-inner { background: var(--card); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .room .hero-img, :root:not([data-theme="light"]) .banner > img:first-child { filter: brightness(.6) saturate(.85); } }
 :root[data-theme="dark"] .room .hero-img, :root[data-theme="dark"] .banner > img:first-child { filter: brightness(.6) saturate(.85); }
 /* v95 다듬기 */
