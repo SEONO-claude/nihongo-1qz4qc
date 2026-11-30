@@ -341,7 +341,6 @@ function catFace(c, mood) {
   return o !== 'elem' && IMAGES[`cat-${c.id}-${o}`] ? uniFace(c.id, o, mood) : c.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${c.id}-${mood}`] || catImage(c))
 }
 // 단짝을 뺀 친구 가운데 먼저 사귄 n마리 (같은 반 친구)
-function classmates(n) { return CATS.filter(c => catOpen(c) && c.id !== buddy().id).slice(-n) }
 function mascot(mood = 'mascot', cls = 'mascot') {
   // 단짝이 미케가 아니면 그 고양이가 나온다 (표정: think 생각, cheer 정답, sad 응원, party 축하)
   const b = typeof buddy === 'function' ? buddy() : { id: 'mike', name: '미케' }
@@ -765,8 +764,7 @@ function homeView() {
   <div class="panel nextgoal">
     <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
     <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
-      <div><b>${textbookTerm ? '1학년 1학기 교과서' : `${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기`}</b><small>${bookLine || `${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과`}</small></div>
-      <button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button></div>
+      <div><b>${textbookTerm ? '1학년 1학기 교과서' : `${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기`}</b><small>${bookLine || `${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과`}</small></div></div>
     ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
   </div>`
 
@@ -781,18 +779,15 @@ function homeView() {
   return `
   <section class="hero">
     <div class="room">
-      <img class="hero-img" src="${IMAGES.home}" alt="화창한 아침 교실, 창밖의 벚꽃과 책상 위의 한자 연습장" width="1600" height="905" fetchpriority="high">
       <div class="board">
         <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
-        <p>${suggestPlacement ? '편입 시험 12문제로 시작할 학기를 정해요' : bookLine || lead}</p>
+        <p${suggestPlacement ? ' id="first-study-guide"' : ''}>${suggestPlacement ? '12문제로 시작할 학기를 정해요' : bookLine || lead}</p>
       </div>
-      <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
       <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
     </div>
     <div class="desk"><div class="hero-actions${suggestPlacement ? ' first-study-actions' : ''}">${main}${suggestPlacement ? '' : second}</div>
-    ${suggestPlacement ? `<p class="first-study-guide" id="first-study-guide">처음에는 이 테스트부터 시작하세요.<br>결과에서 「이 학기로 편입하기」를 누르세요.</p>
-    <button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>` : ''}</div>
+    ${suggestPlacement ? '<button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>' : ''}</div>
   </section>
   ${away >= 3 ? `<div class="panel backcard"><div class="eyebrow">복학 환영</div>
     <b>다시 만나서 반가워요</b><p>앞 학기 문제로 5문제만 가볍게 풀어 봐요</p>
@@ -807,10 +802,6 @@ function homeView() {
   <div class="homegrid">${dueN ? '' : reviewCardHTML()}${mockCardHTML()}</div>
   <div class="panel">
     <button class="hd hdlink" data-go="me">나의 기록<span>전체 보기 ›</span></button>
-    ${bar('다 익힌 문법 ★', masterCount('g:'), GRAMMAR.length)}
-    ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
-    ${bar('회화 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
-    ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
   </div>
   </div>
   ${offlineReady ? '<p class="sub offline">인터넷 없이도 열 수 있어요</p>' : ''}`
@@ -1304,14 +1295,14 @@ function todayCorrection() {
 function correctionCardHTML() {
   const c = todayCorrection()
   if (!c) return ''
-  const b = buddy(), done = state.fixDone
+  const done = state.fixDone
   const sent = furi(c.e.jp.replace(/［[^［］]*］/, '<span class="blank">（　　）</span>'))
   const btns = c.opts.map((o, i) => {
     const cls = done ? (o === c.ans ? ' ok' : i === done.i ? ' miss' : '') : ''
     return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
   }).join('')
   return `<div class="panel fixcard">
-    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${b.name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어, 이 짝은 안 헷갈리네' : '헷갈렸지, 내일 또 나와') : '빈칸에 뭐가 들어갈까'}</b></div></div>
+    <div class="fixhead"><div class="eyebrow">오늘의 교정</div>${done ? `<b>${done.ok ? '맞았어, 이 짝은 안 헷갈리네' : '헷갈렸지, 내일 또 나와'}</b>` : ''}</div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
     ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
@@ -1661,7 +1652,7 @@ function questView() {
         ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div><p class="rnote">칸 아래 숫자는 그 학기 한자 가운데 맞혀 본 수예요. 통과한 뒤에도 다시 들어가면 새 한자가 먼저 나와요</p></section>`
   }).join('')
   return `
-  <div class="questhead">${mascot('cheer')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
+  <div class="questhead"><div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
     <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">상장 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
   <div class="questbar"><button class="btn pri" data-act="questContinue">${lessonButtonText(curSt)}</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
   ${schools}
@@ -2193,11 +2184,8 @@ function pick(i) {
 // ───── 자습실: 수업과 따로 골라서 하는 공부 ─────
 function studyView() {
   const last = STUDY[progress.lastSubject] ? progress.lastSubject : '', g = hsNext(), done = HS_GROUPS.filter(x => hsBest(x.id) >= 8).length + Object.values(progress.rules || {}).filter(x => x.post !== undefined).length, seenK = progress.seenKanji.filter(c => KANJI[c]).length
-  // 공책마다 같은 반 고양이가 한 마리씩 앉는다 (아직 친구가 적으면 단짝이 표정을 바꿔 앉는다)
-  const all = CATS.filter(catOpen), rest = all.filter(c => c.id !== buddy().id), mates = rest.length >= 4 ? rest : all, poses = ['think', 'cheer', 'sad', 'party']; let k = 0
-  const nb = () => { const i = k++; return catFace(mates[i % mates.length], i < mates.length ? 'mascot' : poses[i % 4]) }
-  const card = (v, n, d, a, b) => `<button class="stcard nb-${v}" data-go="${v}"><span class="nbl"><b>${n}</b><span>${d}</span><small class="num">${v === 'cards' ? '한자 ' : ''}${a} / ${b}</small></span><img class="nbcat" src="${nb()}" alt="" width="320" height="320"></button>`
-  return `<div class="ghero sorihero">${mascot('mascot')}<div><h1>자습실</h1><p>수업에서 막힌 과목을 골라 채워요</p></div></div>
+  const card = (v, n, d, a, b) => `<button class="stcard" data-go="${v}"><span class="nbl"><b>${n}</b><span>${d}</span></span><small class="num">${v === 'cards' ? '한자 ' : ''}${a} / ${b}</small>${icon('right')}</button>`
+  return `<div class="ghero sorihero"><div><h1>자습실</h1></div></div>
   <div class="stgrid">
     ${card('sori', '발음 공식', '아는 한자음으로 읽기', done, HS_GROUPS.length + SOUND.length)}
     ${card('cards', '단어·한자', '카드와 한자 표', seenK, Object.keys(KANJI).length)}
@@ -2662,13 +2650,15 @@ function showAppGuide() {
     const left = rect.left - frame.left - 4, right = rect.right - frame.left + 4
     const top = Math.max(0, rect.top - frame.top - 4), bottom = Math.min(frame.height, rect.bottom - frame.top + 4)
     const x = (left + right) / 2, y = (top + bottom) / 2
-    const noteTop = Math.max(dialog.querySelector('.guide-head').offsetHeight + 28, top - sheet.offsetHeight - 66)
+    const headHeight = dialog.querySelector('.guide-head').offsetHeight
+    const noteTop = Math.max(headHeight + 28, top - sheet.offsetHeight - 66)
     const fromX = Math.max(sheet.offsetLeft + 22, Math.min(x - 53, sheet.offsetLeft + sheet.offsetWidth - 50))
     const fromY = noteTop + sheet.offsetHeight - 3, toY = top - 9
     for (const [key, value] of Object.entries({ left, right, top, bottom, x, y, note: noteTop })) dialog.style.setProperty(`--guide-${key}`, `${value}px`)
     paths[0].setAttribute('d', `M${fromX} ${fromY} C${fromX + 7} ${fromY + 25} ${x + 14} ${toY - 36} ${x} ${toY}`)
     paths[1].setAttribute('d', `M${x - 6} ${toY - 15} ${x} ${toY} ${x + 14} ${toY - 6}`)
     dialog.classList.toggle('guide-tight', toY - fromY < 24)
+    dialog.classList.toggle('guide-cat-tight', noteTop - headHeight < mascot.offsetHeight)
   }
   const draw = () => {
     const scene = scenes[step]
