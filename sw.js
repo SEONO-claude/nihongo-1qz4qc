@@ -1,10 +1,10 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v111'
+const VERSION = 'v112'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-1'   // 그림을 바꾸면 숫자를 올린다
-const AUDIO_CACHE = 'nihongo-audio-2'   // 음악 파일을 바꾸면 숫자를 올린다
+const AUDIO_CACHE = 'nihongo-audio-3'   // 소리 파일을 바꾸면 숫자를 올린다
 const FILES = [
   './',
   './index.html',
@@ -215,6 +215,8 @@ const FILES = [
   './audio/sfx-paper.wav',
   './audio/sfx-stamp.wav',
   './audio/sfx-start.wav',
+  './audio/sfx-correct.wav',
+  './audio/sfx-incorrect.wav',
 ]
 
 self.addEventListener('install', event => {

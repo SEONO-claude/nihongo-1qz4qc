@@ -68,7 +68,7 @@ function wavURL(pcm, rate, gain = 1) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
 }
 
-const SFX_NAMES = ['tap', 'paper', 'stamp', 'start']
+const SFX_NAMES = ['tap', 'paper', 'stamp', 'start', 'correct', 'incorrect']
 const SFX_PCM = {}, SFX_URL = {}, SFX_EL = {}
 let activeSfx = null, sfxGain = null
 function stopSfx() {
@@ -2041,6 +2041,7 @@ function pickAgain(qz, q, i, x, y) {
   if (ok) { qz.againRight++; recordTextbookAnswer(qz, q.key, todayStr()); if (qz.bookUndo) saveProgress() }
   qz.say = ok ? '이번에는 맞혔어요' : pickOne(ENCOURAGE)
   render()
+  SFX[ok ? 'correct' : 'incorrect']()
   showFeedback()
 }
 function againHTML(qz) {
@@ -2184,6 +2185,7 @@ function pick(i) {
     qz.xp += gain
     if (!placement) addXP(gain)
   }
+  SFX[ok ? 'correct' : 'incorrect']()
   showFeedback()
 }
 
@@ -2383,6 +2385,7 @@ const ACTIONS = {
     if (ok) { todayStats().correct++; if (!progress.learnedGrammar.includes(c.key)) progress.learnedGrammar.push(c.key); addXP(10) }
     else { rv[c.key] = { step: 0, due: todayStr(1) }; if (!progress.wrongGrammar.includes(c.key)) progress.wrongGrammar.push(c.key) }
     saveProgress()
+    SFX[ok ? 'correct' : 'incorrect']()
   },
   meExport() { exportProgress(); return true },
   meImport() { document.getElementById('importfile')?.click(); return true },
