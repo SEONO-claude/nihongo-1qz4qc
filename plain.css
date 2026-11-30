@@ -370,6 +370,7 @@ html:has(#app-guide[open]), html:has(#app-guide[open]) body { overflow: hidden; 
 .guide-controls button:focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .guide-head button:focus-visible { outline: 2px solid var(--pri-ink); outline-offset: 2px; }
 .guide-tight .guide-arrow, .guide-tight .guide-cat { visibility: hidden; }
+#app-guide:not(.guide-ready) :is(.guide-shade, .guide-spot, .guide-arrow, .guide-touch, .guide-hit) { visibility: hidden; }
 .guide-animate .guide-sheet { animation: guide-written 280ms var(--ease) both; }
 .guide-animate .guide-cat { animation: guide-cat-wave 620ms var(--ease) both; transform-origin: 55% 88%; }
 .guide-animate .guide-arrow path { animation: guide-chalk 550ms var(--ease) both; }

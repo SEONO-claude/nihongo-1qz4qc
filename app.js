@@ -1,9 +1,13 @@
 // ───── 진도 저장 (localStorage) ─────
 const STORE_KEY = 'jp-study-progress'
-const EMPTY = { seen: {}, seenKanji: [], learnedForms: [], wrong: [], learnedKanji: [], wrongKanji: [], lastStudy: '', studyDays: [], today: { date: '', cards: 0, quizzes: 0, xp: 0 }, xp: 0, sound: true, music: false, savedGrammar: [], seenHigh: [], seenGrammar: [], learnedGrammar: [], wrongGrammar: [], stages: {}, graduated: [], badges: [], bestCombo: 0, musicVol: 1, sfxVol: 1, buddy: 'mike', track: 'all', talkSeen: [], learnedTalk: [], wrongTalk: [], talkStamps: {}, learnedOno: [], wrongOno: [], review: {}, master: {}, chests: 0, mock: {}, autoSpeak: false, placed: false, openedOn: '' }
+const EMPTY = { seen: {}, seenKanji: [], learnedForms: [], wrong: [], learnedKanji: [], wrongKanji: [], lastStudy: '', studyDays: [], today: { date: '', cards: 0, quizzes: 0, xp: 0 }, xp: 0, sound: true, music: false, savedGrammar: [], seenHigh: [], seenGrammar: [], learnedGrammar: [], wrongGrammar: [], stages: {}, graduated: [], badges: [], bestCombo: 0, musicVol: 0.6, sfxVol: 1, buddy: 'mike', track: 'all', talkSeen: [], learnedTalk: [], wrongTalk: [], talkStamps: {}, learnedOno: [], wrongOno: [], review: {}, master: {}, chests: 0, mock: {}, autoSpeak: false, placed: false, openedOn: '' }
 
 function loadProgress() {
-  try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') } }
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
+    // 예전 오프닝에서 효과음과 함께 저장되던 음악을 자동으로 틀지 않는다.
+    return { ...EMPTY, ...saved, music: !!(saved?.bgmOptIn && saved.music) }
+  }
   catch { return { ...EMPTY } }
 }
 function todayStr(offset = 0, at = Date.now()) {
@@ -51,7 +55,7 @@ function addXP(n) {
 
 // ───── 소리 (효과음 · 배경음악) ─────
 // 아이폰은 Web Audio 소리를 무음 모드에서 막지만, 오디오 플레이어(<audio>) 소리는 무음 모드에서도 낸다.
-// 그래서 Web Audio는 쓰지 않는다. 효과음은 앱이 켜질 때 짧은 WAV 파일로 미리 만들어 두고 오디오 플레이어로 튼다.
+// 효과음은 짧은 WAV를 미리 읽어 음량을 적용한 뒤 오디오 플레이어로 튼다.
 
 // 소리 조각(PCM) → WAV 파일. 아이폰 사파리는 재생 중 음량을 바꿀 수 없어서, 음량을 바꾸면 그 크기로 파일을 다시 만든다.
 function wavURL(pcm, rate, gain = 1) {
@@ -64,35 +68,8 @@ function wavURL(pcm, rate, gain = 1) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
 }
 
-// 음 몇 개를 이어 붙인 짧은 소리를 WAV 파일로 만든다 (인터넷 필요 없음)
-function renderTone(freqs, { dur, gap = 0, vol, type = 'sine' }, gain) {
-  const rate = 22050, len = Math.ceil(rate * ((freqs.length - 1) * gap + dur + 0.014))
-  const pcm = new Float32Array(len)
-  freqs.forEach((f, i) => {
-    const start = Math.floor(i * gap * rate), n = Math.floor(dur * rate)
-    for (let k = 0; k < n && start + k < len; k++) {
-      const t = k / rate, ph = (f * t) % 1
-      const wave = type === 'sine' ? Math.sin(2 * Math.PI * ph) : 1 - 4 * Math.abs(ph - 0.5)   // 삼각파
-      const env = Math.min(1, t / 0.009, (dur - t) / 0.018) * Math.exp(-4 * t / dur)
-      pcm[start + k] += wave * env * vol
-    }
-  })
-  return wavURL(pcm, rate, gain)
-}
-
-const SFX_DEF = {
-  good: [[659, 880], { gap: 0.062, dur: 0.11, vol: 0.25 }],
-  combo: [[587, 784, 1047], { gap: 0.062, dur: 0.12, vol: 0.24 }],
-  bad: [[392, 330], { gap: 0.07, dur: 0.12, vol: 0.16 }],
-  done: [[523, 659, 784, 1047], { gap: 0.07, dur: 0.15, vol: 0.23 }],
-  tap: [[560], { dur: 0.048, vol: 0.13 }],
-  stamp: [[420, 273], { gap: 0.008, dur: 0.095, vol: 0.12, type: 'triangle' }],
-  open: [[392, 523, 659], { gap: 0.063, dur: 0.14, vol: 0.21 }],
-  guideNext: [[698, 880], { gap: 0.052, dur: 0.10, vol: 0.15 }],
-  guideBack: [[784, 659], { gap: 0.048, dur: 0.09, vol: 0.13 }],
-  guideStart: [[523, 659, 784, 1047], { gap: 0.065, dur: 0.13, vol: 0.17 }],
-}
-const SFX_URL = {}, SFX_EL = {}   // 소리마다 플레이어 하나를 두고 다시 쓴다 (누를 때마다 만들면 늦게 나고, 아이폰에서는 막히기도 한다)
+const SFX_NAMES = ['tap', 'paper', 'stamp', 'start']
+const SFX_PCM = {}, SFX_URL = {}, SFX_EL = {}
 let activeSfx = null, sfxGain = null
 function stopSfx() {
   if (activeSfx) activeSfx.pause()
@@ -101,11 +78,11 @@ function stopSfx() {
 // 음량이 달라지면 새 크기로 WAV를 다시 만든다.
 function buildSfx() {
   const gain = Number.isFinite(progress.sfxVol) ? Math.max(0, Math.min(1, progress.sfxVol)) : 1
-  if (gain === sfxGain) return
+  if (gain === sfxGain || !Object.keys(SFX_PCM).length) return
   stopSfx()
   try {
-    for (const [name, [f, o]] of Object.entries(SFX_DEF)) {
-      const url = renderTone(f, o, gain), old = SFX_URL[name]
+    for (const [name, { samples, rate }] of Object.entries(SFX_PCM)) {
+      const url = wavURL(samples, rate, gain), old = SFX_URL[name]
       if (SFX_EL[name]) SFX_EL[name].src = url
       if (old) URL.revokeObjectURL(old)
       SFX_URL[name] = url
@@ -113,12 +90,25 @@ function buildSfx() {
     sfxGain = gain
   } catch { /* 소리 없이 */ }
 }
-buildSfx()
+async function loadSfx(name) {
+  const inline = window.APP_SFX?.[name]
+  const bytes = inline ? Uint8Array.from(atob(inline), c => c.charCodeAt(0)).buffer : await fetch(`audio/sfx-${name}.wav`).then(r => {
+    if (!r.ok) throw new Error('효과음 파일 없음')
+    return r.arrayBuffer()
+  })
+  // 배포하는 파일은 메타데이터 없는 16비트 모노 PCM WAV다.
+  const data = new DataView(bytes)
+  if (data.byteLength < 44 || data.getUint32(36) !== 0x64617461 || data.getUint32(40, true) !== data.byteLength - 44) return
+  const samples = new Float32Array((data.byteLength - 44) / 2)
+  for (let i = 0; i < samples.length; i++) samples[i] = data.getInt16(44 + 2 * i, true) / 32768
+  SFX_PCM[name] = { samples, rate: data.getUint32(24, true) }
+}
+Promise.allSettled(SFX_NAMES.map(loadSfx)).then(() => { sfxGain = null; buildSfx() })
 
 function playSfx(name) {
   if (!progress.sound || document.hidden || !SFX_URL[name]) return
   try {
-    // 누르는 소리나 늦게 나오는 도장은 진행 중인 답안·결과 소리를 덮지 않는다.
+    // 탭과 늦게 나오는 도장은 진행 중인 소리를 덮지 않는다.
     if ((name === 'tap' || name === 'stamp') && activeSfx && !activeSfx.paused) return
     stopSfx()
     let a = SFX_EL[name]
@@ -128,26 +118,17 @@ function playSfx(name) {
     a.play().catch(() => {})
   } catch { /* 소리를 낼 수 없는 기기 */ }
 }
-const SFX = Object.fromEntries(Object.keys(SFX_DEF).map(n => [n, () => playSfx(n)]))
+const SFX = Object.fromEntries(SFX_NAMES.map(n => [n, () => playSfx(n)]))
 
-// 배경음악: 11곡. 파일 자체를 작게(-26 LUFS) 만들어 두었다.
+// 배경음악은 설정에서 켜는 선택 사항이다. 예전 저장 번호는 그대로 읽는다.
 // 곡을 받으면 처음에는 mp3를 그대로 틀고, 다 풀리면 음량을 곱한 WAV로 바꾼다.
 // 푸는 일(OfflineAudioContext)은 소리를 내지 않으므로 무음 모드와 상관없다.
-const TRACKS = [
-  { file: 'audio/bgm.mp3', name: '벚꽃 교실' },
-  { file: 'audio/bgm-01.mp3', name: '벚꽃 산책' },
-  { file: 'audio/bgm-02.mp3', name: '여름 축제' },
-  { file: 'audio/bgm-03.mp3', name: '비 오는 도서관' },
-  { file: 'audio/bgm-04.mp3', name: '별밤 기차' },
-  { file: 'audio/bgm-05.mp3', name: '아침 등굣길' },
-  { file: 'audio/bgm-06.mp3', name: '교토 찻집' },
-  { file: 'audio/bgm-07.mp3', name: '눈 오는 날' },
-  { file: 'audio/bgm-08.mp3', name: '바다 마을' },
-  { file: 'audio/bgm-09.mp3', name: '집중 모드' },
-  { file: 'audio/bgm-10.mp3', name: '픽셀 모험' },
-]
+const TRACKS = {
+  11: { file: 'audio/bgm-drifting-piano.mp3', name: '흐르는 피아노' },
+  12: { file: 'audio/bgm-good-times.mp3', name: '좋은 시간' },
+}
 // 한 파일로 묶은 페이지(claude.ai 링크)에는 첫 곡만 들어 있다
-const TRACK_LIST = window.APP_AUDIO ? [0] : TRACKS.map((_, i) => i)
+const TRACK_LIST = window.APP_AUDIO ? [11] : [11, 12]
 const CAN_VOL = (() => { try { const a = new Audio(); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01 } catch { return false } })()
 const needWav = () => !CAN_VOL && (progress.musicVol ?? 1) !== 1
 let bgm = null, bgmURL = null, bgmRawURL = null, bgmPCM = null, bgmRate = 22050
@@ -238,8 +219,8 @@ function playBgm() {
       if (bgmURL && !bgmWait) bgm.src = bgmURL
     }
     // 기다리는 동안 소리 없는 짧은 파일을 틀어 둔다 (아이폰은 화면을 누른 순간에 한 번 틀어야 나중에 저절로 틀 수 있다)
-    if (bgmWait) { bgmPlayAfter = true; if (!bgmHush) bgmHush = wavURL(new Float32Array(2205), 22050, 1); if (bgm.src !== bgmHush && bgm.paused) { bgm.src = bgmHush; bgm.play().catch(() => {}) } return }
-    if (!bgmURL) { loadTrack(trackNow >= 0 ? trackNow : nextTrackIndex(), true); return }
+    if (trackNow < 0) loadTrack(nextTrackIndex(), true)
+    if (bgmWait || !bgmURL) { bgmPlayAfter = true; if (!bgmHush) bgmHush = wavURL(new Float32Array(2205), 22050, 1); if (bgm.src !== bgmHush && bgm.paused) { bgm.src = bgmHush; bgm.play().catch(() => {}) } return }
     bgm.play().catch(() => {})
   } catch { /* 소리를 낼 수 없는 기기 */ }
 }
@@ -264,7 +245,7 @@ function updateNowPlaying() {
   if (sel) sel.value = String(trackMode())
 }
 // 첫 곡은 미리 받아 둔다 (화면을 누르면 바로 나오게)
-loadTrack(window.APP_AUDIO ? 0 : nextTrackIndex(), false)
+if (progress.music) loadTrack(nextTrackIndex(), false)
 function stopBgm() { bgmPlayAfter = false; if (bgm) bgm.pause() }
 
 // 아이폰은 사용자가 화면을 누를 때만 소리를 시작할 수 있어서, 누를 때마다 배경음악이 꺼져 있으면 다시 켠다
@@ -2050,7 +2031,7 @@ function nextAgain(qz) {
 function showQuizDone(qz) {
   if (state.quizMode === 'hansori') { const b = progress.hsBest || (progress.hsBest = {}); b[state.hsId] = Math.max(b[state.hsId] || 0, qz.right); saveProgress() }
   render()
-  SFX.done()
+  SFX.stamp()
   if (!['lesson', 'bookreview'].includes(state.quizMode)) confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -2060,7 +2041,6 @@ function pickAgain(qz, q, i, x, y) {
   if (ok) { qz.againRight++; recordTextbookAnswer(qz, q.key, todayStr()); if (qz.bookUndo) saveProgress() }
   qz.say = ok ? '이번에는 맞혔어요' : pickOne(ENCOURAGE)
   render()
-  ok ? SFX.good() : SFX.bad()
   showFeedback()
 }
 function againHTML(qz) {
@@ -2202,10 +2182,7 @@ function pick(i) {
   render()
   if (ok) {
     qz.xp += gain
-    ;(qz.combo === 3 ? SFX.combo : SFX.good)()
     if (!placement) addXP(gain)
-  } else {
-    SFX.bad()
   }
   showFeedback()
 }
@@ -2293,7 +2270,7 @@ const ACTIONS = {
   },
   grammarJump(btn) {
     const g = GRAMMAR.find(x => x.id === btn.dataset.id)
-    if (!g) { SFX.bad(); return true }
+    if (!g) return true
     state.grammarLevel = g.level; state.grammarOpen = g.id
     openPane()
     if (!progress.seenGrammar.includes(g.id)) { progress.seenGrammar.push(g.id); addXP(2) }
@@ -2307,7 +2284,7 @@ const ACTIONS = {
     const id = btn.dataset.id, s = progress.savedGrammar
     progress.savedGrammar = s.includes(id) ? s.filter(x => x !== id) : [...s, id]
     saveProgress()
-    if (progress.savedGrammar.includes(id)) { SFX.good() }
+    if (progress.savedGrammar.includes(id)) SFX.tap()
   },
   showConj() { state.verb = state.cardIdx.verb; state.conjMode = 'one'; go('conj'); return true },
   cardType(btn) { closePane(); state.cardType = btn.dataset.type; state.kanji = null; markSeen() },
@@ -2405,7 +2382,7 @@ const ACTIONS = {
     const rv = progress.review || (progress.review = {})
     if (ok) { todayStats().correct++; if (!progress.learnedGrammar.includes(c.key)) progress.learnedGrammar.push(c.key); addXP(10) }
     else { rv[c.key] = { step: 0, due: todayStr(1) }; if (!progress.wrongGrammar.includes(c.key)) progress.wrongGrammar.push(c.key) }
-    saveProgress(); ok ? SFX.good() : SFX.bad()
+    saveProgress()
   },
   meExport() { exportProgress(); return true },
   meImport() { document.getElementById('importfile')?.click(); return true },
@@ -2444,7 +2421,7 @@ const ACTIONS = {
     const gain = 30 + Math.floor(Math.random() * 11) * 5
     t.chest = gain; progress.chests = (progress.chests || 0) + 1
     const [x, y] = centerOf(btn)
-    confetti(x, y, 60); SFX.done(); addXP(gain)
+    confetti(x, y, 60); SFX.stamp(); addXP(gain)
     checkBadges(); saveProgress(); render()
     return true
   },
@@ -2470,7 +2447,7 @@ const ACTIONS = {
     render()
     const card = document.querySelector(`.catcard[data-id="${c.id}"]`) || document.querySelector('.newcat')
     if (card) { const [x, y] = centerOf(card); confetti(x, y, 24) }
-    SFX.good()
+    SFX.stamp()
     return true
   },
   kanjiQuiz() { if (!isOpen('kanji', state.grade)) return; state.quizMode = 'kanji'; state.quizGrade = state.grade; openFree(); return true },
@@ -2563,7 +2540,7 @@ function volRow(kind, label) {
 }
 function setVol(kind, v, done) {
   const on = v > 0
-  if (kind === 'music') { if (on) progress.musicVol = v; progress.music = on }
+  if (kind === 'music') { if (on) progress.musicVol = v; progress.music = on; if (done) progress.bgmOptIn = true }
   else {
     if (on) progress.sfxVol = v
     else stopSfx()
@@ -2715,18 +2692,22 @@ function showAppGuide() {
     dialog.classList.add('guide-animate')
     title.focus({ preventScroll: true })
     // 포커스와 첫 화면 배치가 적용된 뒤 한 번 더 맞춘다.
-    requestAnimationFrame(() => requestAnimationFrame(() => { if (dialog.open) position() }))
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!dialog.open) return
+      position()
+      dialog.classList.add('guide-ready')
+    }))
   }
   dialog.addEventListener('click', e => {
     const button = e.target.closest('[data-guide]')
     if (!button) return
     if (button.dataset.guide === 'skip') { SFX.tap(); dialog.close(); return }
     if (button === hit || (button === next && step === scenes.length - 1)) {
-      if (canStart) SFX.guideStart(); else SFX.guideNext()
+      if (canStart) SFX.start(); else SFX.paper()
       dialog.close(canStart ? 'start' : '')
       return
     }
-    if (button === prev) SFX.guideBack(); else SFX.guideNext()
+    SFX.paper()
     step += button === prev ? -1 : 1
     draw()
   })
@@ -2849,7 +2830,7 @@ function showOpening() {
       <img class="op-mascot" data-cat="${cat.id}" data-school="${school}" src="${picture}" alt="">
     </div>
     <div class="op-tray">
-      <button type="button" class="op-start" data-snd="on">소리 켜고 시작</button>
+      <button type="button" class="op-start" data-snd="on">효과음 켜고 시작</button>
       <button type="button" class="op-quiet" data-snd="off">조용히 시작</button>
     </div>
     <div class="op-date" lang="ja"><span>${openingDate()}</span><span>日直　${cat.jp}</span></div>`
@@ -2871,9 +2852,9 @@ function showOpening() {
     el.classList.add('out')
     try { sessionStorage.setItem('opened', '1') } catch { /* 무시 */ }
     const on = button.dataset.snd === 'on'
-    progress.music = on; progress.sound = on
-    if (on) { buildSfx(); SFX.open(); playBgm() }
-    else { stopSfx(); stopBgm() }
+    progress.sound = on
+    if (on) { buildSfx(); SFX.tap(); playBgm() }
+    else { progress.music = false; stopSfx(); stopBgm() }
     updateTop()
     progress.openedOn = todayStr(); saveProgress()
     if (reducedMotion.matches) finish()

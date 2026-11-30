@@ -1,10 +1,10 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v110'
+const VERSION = 'v111'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-1'   // 그림을 바꾸면 숫자를 올린다
-const AUDIO_CACHE = 'nihongo-audio-1'   // 음악 파일을 바꾸면 숫자를 올린다
+const AUDIO_CACHE = 'nihongo-audio-2'   // 음악 파일을 바꾸면 숫자를 올린다
 const FILES = [
   './',
   './index.html',
@@ -209,17 +209,12 @@ const FILES = [
   './images/cat-mofu-high-cheer.webp',
   './images/cat-mofu-high-sad.webp',
   './images/cat-mofu-high-party.webp',
-  './audio/bgm.mp3',
-  './audio/bgm-01.mp3',
-  './audio/bgm-02.mp3',
-  './audio/bgm-03.mp3',
-  './audio/bgm-04.mp3',
-  './audio/bgm-05.mp3',
-  './audio/bgm-06.mp3',
-  './audio/bgm-07.mp3',
-  './audio/bgm-08.mp3',
-  './audio/bgm-09.mp3',
-  './audio/bgm-10.mp3',
+  './audio/bgm-drifting-piano.mp3',
+  './audio/bgm-good-times.mp3',
+  './audio/sfx-tap.wav',
+  './audio/sfx-paper.wav',
+  './audio/sfx-stamp.wav',
+  './audio/sfx-start.wav',
 ]
 
 self.addEventListener('install', event => {
