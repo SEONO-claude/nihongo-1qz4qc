@@ -88,6 +88,9 @@ const SFX_DEF = {
   tap: [[560], { dur: 0.048, vol: 0.13 }],
   stamp: [[420, 273], { gap: 0.008, dur: 0.095, vol: 0.12, type: 'triangle' }],
   open: [[392, 523, 659], { gap: 0.063, dur: 0.14, vol: 0.21 }],
+  guideNext: [[698, 880], { gap: 0.052, dur: 0.10, vol: 0.15 }],
+  guideBack: [[784, 659], { gap: 0.048, dur: 0.09, vol: 0.13 }],
+  guideStart: [[523, 659, 784, 1047], { gap: 0.065, dur: 0.13, vol: 0.17 }],
 }
 const SFX_URL = {}, SFX_EL = {}   // 소리마다 플레이어 하나를 두고 다시 쓴다 (누를 때마다 만들면 늦게 나고, 아이폰에서는 막히기도 한다)
 let activeSfx = null, sfxGain = null
@@ -2626,9 +2629,10 @@ document.addEventListener('click', e => {
 
 // ───── 첫 사용 안내 ─────
 const APP_GUIDE = [
-  { view: 'home', draw: homeView, title: '수준 테스트부터 시작해요', text: '12문제로 내 학기를 정해요.<br>결과에서 <strong>「이 학기로 편입하기」</strong>를 눌러요.' },
-  { view: 'quiz', draw: questView, title: '성적표에서 수업을 골라요', text: '학기별 성적을 보고, 열린 학기 칸을 눌러 수업을 시작해요.' },
-  { view: 'study', draw: studyView, title: '자습실에서 과목을 골라요', text: '발음 공식, 단어·한자, 문법, 회화를 따로 연습할 수 있어요.' },
+  { view: 'home', draw: homeView, test: true, mood: 'think', title: '수준 테스트부터 시작해요', text: '12문제로 내 학기를 정해요.<br>결과에서 <strong>「이 학기로 편입하기」</strong>를 눌러요.' },
+  { view: 'home', draw: homeView, mood: 'mascot', title: '홈 · 오늘의 공부', text: '하단의 <strong>홈</strong>에서는 하던 수업을 이어 가고 오늘의 숙제와 쪽지 시험을 확인해요.' },
+  { view: 'quiz', draw: questView, mood: 'cheer', title: '성적표 · 학기와 성적', text: '하단의 <strong>성적표</strong>에서는 학기별 성적을 보고, 열린 학기 칸을 눌러 수업을 시작해요.' },
+  { view: 'study', draw: studyView, mood: 'party', title: '자습실 · 과목별 연습', text: '하단의 <strong>자습실</strong>에서는 발음 공식, 단어·한자, 문법, 회화를 골라 연습해요.' },
 ]
 
 function maybeShowAppGuide() {
@@ -2642,6 +2646,8 @@ function showAppGuide() {
   const tabs = [...document.querySelectorAll('.tabbar button')]
   const activeTab = tabs.find(b => b.classList.contains('on'))
   const canStart = !progress.placed && clearedCount() < 3
+  const scenes = canStart ? APP_GUIDE : APP_GUIDE.slice(1)
+  const cat = buddy()
   const preview = document.createElement('main')
   preview.setAttribute('aria-hidden', 'true')
   preview.inert = true
@@ -2653,13 +2659,14 @@ function showAppGuide() {
     <svg class="guide-arrow" aria-hidden="true"><path pathLength="1"/><path pathLength="1"/></svg>
     <div class="guide-touch" aria-hidden="true"></div>
     <button class="guide-hit" type="button" data-guide="start" aria-label="수준 테스트 시작" hidden></button>
-    <div class="guide-head"><span id="app-guide-label">사용 안내 <b></b></span><button type="button" data-guide="skip">건너뛰기 <span aria-hidden="true">×</span></button></div>
+    <div class="guide-head"><span id="app-guide-label">사용 안내 <b></b></span><button type="button" data-guide="skip">건너뛰기 <span aria-hidden="true">×</span></button><div class="guide-progress" aria-hidden="true">${scenes.map(() => '<i></i>').join('')}</div></div>
     <section class="guide-sheet">
-      <img class="guide-cat" src="${catFace(buddy(), 'think')}" alt="">
+      <img class="guide-cat" width="320" height="320" alt="">
       <h2 tabindex="-1" aria-describedby="guide-description"></h2><p id="guide-description"></p>
       <div class="guide-controls"><button type="button" data-guide="prev">이전</button><button type="button" data-guide="next"></button></div>
     </section>`
   const sheet = dialog.querySelector('.guide-sheet')
+  const mascot = sheet.querySelector('.guide-cat')
   const title = sheet.querySelector('h2')
   const hit = dialog.querySelector('.guide-hit')
   const paths = dialog.querySelectorAll('.guide-arrow path')
@@ -2668,7 +2675,7 @@ function showAppGuide() {
   let step = 0, target
   const position = () => {
     const frame = dialog.getBoundingClientRect(), tabBar = tabs[0].parentElement.getBoundingClientRect()
-    if (step === 0 && target.closest('main') && target.getBoundingClientRect().bottom > tabBar.top - 8) {
+    if (scenes[step].test && target.closest('main') && target.getBoundingClientRect().bottom > tabBar.top - 8) {
       window.scrollBy(0, target.getBoundingClientRect().bottom - tabBar.top + 8)
     }
     const rect = target.getBoundingClientRect()
@@ -2684,19 +2691,23 @@ function showAppGuide() {
     dialog.classList.toggle('guide-tight', toY - fromY < 24)
   }
   const draw = () => {
-    const scene = APP_GUIDE[step]
+    const scene = scenes[step]
     const tab = tabs.find(b => b.dataset.go === scene.view)
     tabs.forEach(b => b.classList.toggle('on', b === tab))
-    preview.dataset.view = scene.view
-    preview.innerHTML = scene.draw()
-    const test = step === 0 && preview.querySelector('.desk [data-act="startPlace"]')
-    target = test || (step === 0 && preview.querySelector('.desk .btn.pri')) || tab
+    if (preview.dataset.view !== scene.view) {
+      preview.dataset.view = scene.view
+      preview.innerHTML = scene.draw()
+    }
+    const test = scene.test && preview.querySelector('.desk [data-act="startPlace"]')
+    target = test || tab
     hit.hidden = !test
-    title.textContent = step === 0 && !test ? '홈에서 수업을 이어 가요' : scene.title
-    sheet.querySelector('p').innerHTML = step === 0 && !test ? '오늘의 숙제와 지금 공부할 내용을 홈에서 확인해요.' : scene.text
-    dialog.querySelector('.guide-head b').textContent = `${step + 1} / ${APP_GUIDE.length}`
+    mascot.src = catFace(cat, scene.mood)
+    title.textContent = scene.title
+    sheet.querySelector('p').innerHTML = scene.text
+    dialog.querySelector('.guide-head b').textContent = `${step + 1} / ${scenes.length}`
+    dialog.querySelectorAll('.guide-progress i').forEach((mark, i) => mark.classList.toggle('on', i <= step))
     prev.hidden = step === 0
-    next.textContent = step < APP_GUIDE.length - 1 ? '다음' : canStart ? '수준 테스트 시작' : '안내 닫기'
+    next.textContent = step < scenes.length - 1 ? '다음' : canStart ? '수준 테스트 시작' : '안내 닫기'
     window.scrollTo(0, 0)
     position()
     dialog.classList.remove('guide-animate')
@@ -2709,9 +2720,13 @@ function showAppGuide() {
   dialog.addEventListener('click', e => {
     const button = e.target.closest('[data-guide]')
     if (!button) return
-    if (button.dataset.guide === 'skip') { dialog.close(); return }
-    if (button === hit) { dialog.close('start'); return }
-    if (button === next && step === APP_GUIDE.length - 1) { dialog.close(canStart ? 'start' : ''); return }
+    if (button.dataset.guide === 'skip') { SFX.tap(); dialog.close(); return }
+    if (button === hit || (button === next && step === scenes.length - 1)) {
+      if (canStart) SFX.guideStart(); else SFX.guideNext()
+      dialog.close(canStart ? 'start' : '')
+      return
+    }
+    if (button === prev) SFX.guideBack(); else SFX.guideNext()
     step += button === prev ? -1 : 1
     draw()
   })
