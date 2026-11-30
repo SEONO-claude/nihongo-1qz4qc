@@ -581,6 +581,8 @@ function go(view, fromHistory) {
 // 휴대폰 뒤로 가기: 열린 창부터 닫고, 그다음 이전 화면으로
 try { history.replaceState({ v: 'home' }, '') } catch { /* 무시 */ }
 window.addEventListener('popstate', e => {
+  const guide = document.getElementById('app-guide')
+  if (guide?.open) { guide.close(); history.pushState({ v: state.view }, ''); return }
   const overlay = document.querySelector('.rcover, #soundpanel')
   if (overlay) { overlay.remove(); history.pushState({ v: state.view }, ''); return }
   if (state.skipPop) { state.skipPop = false; return }
@@ -2624,12 +2626,9 @@ document.addEventListener('click', e => {
 
 // ───── 첫 사용 안내 ─────
 const APP_GUIDE = [
-  { tab: 'home', title: '수준 테스트부터 시작하세요', text: '12문제를 풀고 「이 학기로 편입하기」를 누르면 내 학기 수업이 열려요. 홈에서는 수업을 이어 가고 오늘의 숙제를 볼 수 있어요.',
-    demo: '<span class="guide-test">수준 테스트 시작</span><span aria-hidden="true">↓</span><span class="guide-cue">이 학기로 편입하기</span>' },
-  { tab: 'quiz', title: '성적표에서 수업을 골라요', text: '학기별 성적을 확인하고 열린 학기 칸을 눌러 수업을 시작해요.',
-    demo: '<div class="guide-terms"><span></span><span>1학기</span><span>2학기</span><b>1학년</b><span class="guide-cue">시작</span><span>풀기</span></div>' },
-  { tab: 'study', title: '자습실에서 과목을 골라요', text: '수업에서 막힌 부분은 발음 공식, 단어·한자, 문법, 회화에서 다시 공부해요.',
-    demo: '<div class="guide-subjects"><span class="guide-cue">발음 공식</span><span>단어·한자</span><span>문법</span><span>회화</span></div>' },
+  { view: 'home', draw: homeView, title: '수준 테스트부터 시작해요', text: '12문제로 내 학기를 정해요.<br>결과에서 <strong>「이 학기로 편입하기」</strong>를 눌러요.' },
+  { view: 'quiz', draw: questView, title: '성적표에서 수업을 골라요', text: '학기별 성적을 보고, 열린 학기 칸을 눌러 수업을 시작해요.' },
+  { view: 'study', draw: studyView, title: '자습실에서 과목을 골라요', text: '발음 공식, 단어·한자, 문법, 회화를 따로 연습할 수 있어요.' },
 ]
 
 function maybeShowAppGuide() {
@@ -2639,41 +2638,91 @@ function maybeShowAppGuide() {
 function showAppGuide() {
   if (document.getElementById('app-guide')) return
   const previous = document.activeElement
+  const previousScroll = window.scrollY
   const tabs = [...document.querySelectorAll('.tabbar button')]
+  const activeTab = tabs.find(b => b.classList.contains('on'))
   const canStart = !progress.placed && clearedCount() < 3
+  const preview = document.createElement('main')
+  preview.setAttribute('aria-hidden', 'true')
+  preview.inert = true
   const dialog = document.createElement('dialog')
   dialog.id = 'app-guide'
   dialog.setAttribute('aria-labelledby', 'app-guide-label')
-  dialog.innerHTML = `<div class="guide-sheet">
-    <div class="guide-head"><span id="app-guide-label">사용 안내</span><button type="button" data-guide="skip">건너뛰기</button></div>
-    <div class="guide-page"></div>
-    <div class="guide-controls"><button class="btn" type="button" data-guide="prev">이전</button><button class="btn pri" type="button" data-guide="next"></button></div>
-  </div>`
-  const page = dialog.querySelector('.guide-page')
+  dialog.innerHTML = `<div class="guide-shade" aria-hidden="true"></div>
+    <div class="guide-spot" aria-hidden="true"></div>
+    <svg class="guide-arrow" aria-hidden="true"><path pathLength="1"/><path pathLength="1"/></svg>
+    <div class="guide-touch" aria-hidden="true"></div>
+    <button class="guide-hit" type="button" data-guide="start" aria-label="수준 테스트 시작" hidden></button>
+    <div class="guide-head"><span id="app-guide-label">사용 안내 <b></b></span><button type="button" data-guide="skip">건너뛰기 <span aria-hidden="true">×</span></button></div>
+    <section class="guide-sheet">
+      <img class="guide-cat" src="${catFace(buddy(), 'think')}" alt="">
+      <h2 tabindex="-1" aria-describedby="guide-description"></h2><p id="guide-description"></p>
+      <div class="guide-controls"><button type="button" data-guide="prev">이전</button><button type="button" data-guide="next"></button></div>
+    </section>`
+  const sheet = dialog.querySelector('.guide-sheet')
+  const title = sheet.querySelector('h2')
+  const hit = dialog.querySelector('.guide-hit')
+  const paths = dialog.querySelectorAll('.guide-arrow path')
   const prev = dialog.querySelector('[data-guide="prev"]')
   const next = dialog.querySelector('[data-guide="next"]')
-  let step = 0
-  const draw = () => {
-    const { tab, title, text, demo } = APP_GUIDE[step]
-    page.innerHTML = `<div class="guide-tabs" aria-hidden="true">${tabs.map(button => `<span${button.dataset.go === tab ? ' class="guide-current"' : ''}>${button.innerHTML}</span>`).join('')}</div>
-      <div class="guide-demo" aria-hidden="true">${demo}</div>
-      <h2 tabindex="-1" aria-describedby="guide-description">${title}</h2><p id="guide-description">${text}</p>`
-    prev.disabled = step === 0
-    next.textContent = step < APP_GUIDE.length - 1 ? '다음' : canStart ? '수준 테스트 시작' : '안내 닫기'
+  let step = 0, target
+  const position = () => {
+    const frame = dialog.getBoundingClientRect(), tabBar = tabs[0].parentElement.getBoundingClientRect()
+    if (step === 0 && target.closest('main') && target.getBoundingClientRect().bottom > tabBar.top - 8) {
+      window.scrollBy(0, target.getBoundingClientRect().bottom - tabBar.top + 8)
+    }
+    const rect = target.getBoundingClientRect()
+    const left = rect.left - frame.left - 4, right = rect.right - frame.left + 4
+    const top = Math.max(0, rect.top - frame.top - 4), bottom = Math.min(frame.height, rect.bottom - frame.top + 4)
+    const x = (left + right) / 2, y = (top + bottom) / 2
+    const noteTop = Math.max(dialog.querySelector('.guide-head').offsetHeight + 28, top - sheet.offsetHeight - 66)
+    const fromX = Math.max(sheet.offsetLeft + 22, Math.min(x - 53, sheet.offsetLeft + sheet.offsetWidth - 50))
+    const fromY = noteTop + sheet.offsetHeight - 3, toY = top - 9
+    for (const [key, value] of Object.entries({ left, right, top, bottom, x, y, note: noteTop })) dialog.style.setProperty(`--guide-${key}`, `${value}px`)
+    paths[0].setAttribute('d', `M${fromX} ${fromY} C${fromX + 7} ${fromY + 25} ${x + 14} ${toY - 36} ${x} ${toY}`)
+    paths[1].setAttribute('d', `M${x - 6} ${toY - 15} ${x} ${toY} ${x + 14} ${toY - 6}`)
+    dialog.classList.toggle('guide-tight', toY - fromY < 24)
   }
-  draw()
+  const draw = () => {
+    const scene = APP_GUIDE[step]
+    const tab = tabs.find(b => b.dataset.go === scene.view)
+    tabs.forEach(b => b.classList.toggle('on', b === tab))
+    preview.dataset.view = scene.view
+    preview.innerHTML = scene.draw()
+    const test = step === 0 && preview.querySelector('.desk [data-act="startPlace"]')
+    target = test || (step === 0 && preview.querySelector('.desk .btn.pri')) || tab
+    hit.hidden = !test
+    title.textContent = step === 0 && !test ? '홈에서 수업을 이어 가요' : scene.title
+    sheet.querySelector('p').innerHTML = step === 0 && !test ? '오늘의 숙제와 지금 공부할 내용을 홈에서 확인해요.' : scene.text
+    dialog.querySelector('.guide-head b').textContent = `${step + 1} / ${APP_GUIDE.length}`
+    prev.hidden = step === 0
+    next.textContent = step < APP_GUIDE.length - 1 ? '다음' : canStart ? '수준 테스트 시작' : '안내 닫기'
+    window.scrollTo(0, 0)
+    position()
+    dialog.classList.remove('guide-animate')
+    void dialog.offsetWidth
+    dialog.classList.add('guide-animate')
+    title.focus({ preventScroll: true })
+    // 포커스와 첫 화면 배치가 적용된 뒤 한 번 더 맞춘다.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (dialog.open) position() }))
+  }
   dialog.addEventListener('click', e => {
     const button = e.target.closest('[data-guide]')
     if (!button) return
     if (button.dataset.guide === 'skip') { dialog.close(); return }
+    if (button === hit) { dialog.close('start'); return }
     if (button === next && step === APP_GUIDE.length - 1) { dialog.close(canStart ? 'start' : ''); return }
     step += button === prev ? -1 : 1
     draw()
-    dialog.scrollTop = 0
-    page.querySelector('h2').focus({ preventScroll: true })
   })
+  const observer = new ResizeObserver(position)
   dialog.addEventListener('close', () => {
+    observer.disconnect()
+    window.removeEventListener('resize', position)
     dialog.remove()
+    preview.remove()
+    app.hidden = false
+    tabs.forEach(b => b.classList.toggle('on', b === activeTab))
     progress.guideSeen = true
     saveProgress()
     if (dialog.returnValue === 'start') {
@@ -2681,12 +2730,21 @@ function showAppGuide() {
       app.querySelector('[aria-label="홈으로"]')?.focus({ preventScroll: true })
     } else {
       const target = previous !== document.body && previous.isConnected ? previous : app.querySelector('[data-act="startPlace"]')
+      window.scrollTo(0, previousScroll)
       target?.focus({ preventScroll: true })
     }
   })
+  app.after(preview)
+  app.hidden = true
   document.body.appendChild(dialog)
   dialog.showModal()
-  page.querySelector('h2').focus({ preventScroll: true })
+  draw()
+  observer.observe(sheet)
+  observer.observe(preview)
+  observer.observe(document.querySelector('.top'))
+  observer.observe(tabs[0].parentElement)
+  document.fonts.ready.then(() => { if (dialog.open) position() })
+  window.addEventListener('resize', position)
 }
 
 // ───── 오프닝: 앱을 켤 때 한 번 ─────

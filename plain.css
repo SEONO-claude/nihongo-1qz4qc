@@ -317,52 +317,57 @@ main .desk .first-study-actions .btn { min-height: 46px; }
   font: 500 14px/1.4 var(--sans); text-decoration: underline; cursor: pointer;
 }
 
-/* 첫 사용 안내: 아래 메뉴와 누를 곳을 한 장씩 보여 준다. */
-html:has(#app-guide[open]) { overflow: hidden; }
+/* 첫 사용 안내: 실제 화면에 분필로 누를 곳을 짚는다. */
+html:has(#app-guide[open]), html:has(#app-guide[open]) body { overflow: hidden; }
 #app-guide {
-  width: min(calc(100% - 32px), 400px); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding: 0; border: 1px solid var(--rule); border-radius: 3px; background: var(--card); color: var(--ink);
-  overscroll-behavior: contain;
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: none; color: var(--chalk); overflow: hidden;
 }
-#app-guide::backdrop { background: rgb(30 24 19 / 70%); }
-.guide-sheet { padding: 8px 18px 16px; }
-.guide-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 4px; }
-.guide-head span { font: 20px/1.2 var(--round); }
-.guide-head button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font: inherit; text-decoration: underline; cursor: pointer; }
-.guide-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); }
-.guide-tabs > span { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 2px; color: var(--ink-2); font-size: 14px; }
-.guide-tabs svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.guide-tabs > .guide-current { color: var(--pri-ink); font-weight: 700; }
-.guide-current::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: currentColor; animation: guide-underline 300ms var(--ease) both; }
-.guide-demo {
-  min-height: 122px; margin-top: 12px; padding: 10px; display: grid; align-content: center; justify-items: center; gap: 3px;
-  background: var(--board); color: var(--chalk); border-bottom: 5px solid var(--tray); font-size: 14px;
+#app-guide::backdrop { background: transparent; }
+.guide-shade, .guide-arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.guide-shade {
+  background: rgb(25 20 16 / 74%);
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--guide-left) var(--guide-top), var(--guide-right) var(--guide-top), var(--guide-right) var(--guide-bottom),
+    var(--guide-left) var(--guide-bottom), var(--guide-left) var(--guide-top), 0 0);
 }
-.guide-demo span { text-align: center; }
-.guide-test { padding: 5px 10px; background: var(--pri); color: #fff; }
-.guide-test, .guide-demo .guide-cue { outline: 2px solid transparent; outline-offset: 2px; animation: guide-tap 900ms 180ms ease-out both; }
-.guide-demo .guide-cue {
-  padding: 4px 7px; background: var(--hat); color: var(--hat-ink); font-weight: 700;
+.guide-spot, .guide-hit { position: absolute; left: var(--guide-left); top: var(--guide-top); right: calc(100% - var(--guide-right)); bottom: calc(100% - var(--guide-bottom)); }
+.guide-spot { border: 2px solid var(--hat); border-radius: 4px; pointer-events: none; }
+.guide-hit { padding: 0; border: 0; background: none; border-radius: 4px; cursor: pointer; }
+.guide-hit:focus-visible { outline: 3px dashed var(--chalk); outline-offset: -5px; }
+.guide-arrow { fill: none; stroke: var(--chalk); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.guide-arrow path { stroke-dasharray: 1; }
+.guide-touch {
+  position: absolute; left: var(--guide-x); top: var(--guide-y); width: 40px; height: 40px;
+  margin: -20px; border: 3px solid var(--hat); border-radius: 50%; opacity: 0; pointer-events: none;
 }
-.guide-test ~ .guide-cue { animation-delay: 850ms; }
-.guide-terms, .guide-subjects { display: grid; align-items: center; justify-items: stretch; gap: 7px 10px; }
-.guide-terms { grid-template-columns: repeat(3, max-content); text-align: center; }
-.guide-subjects { grid-template-columns: repeat(2, 1fr); }
-.guide-page h2 { margin: 14px 0 5px; font: 24px/1.2 var(--round); word-break: keep-all; }
-.guide-page h2:focus { outline: none; }
-.guide-page p { margin: 0; min-height: 3lh; color: var(--ink-2); font-size: 15px; line-height: 1.5; word-break: keep-all; }
-.guide-controls { display: flex; gap: 8px; margin-top: 12px; }
-.guide-controls .btn { min-height: 44px; }
-.guide-controls [data-guide="prev"]:disabled { display: none; }
-.guide-controls [data-guide="next"] { flex: 1; }
-@keyframes guide-underline { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes guide-tap {
-  from { outline-color: transparent; }
-  35% { outline-color: var(--chalk); outline-offset: 3px; }
-  to { outline-color: transparent; outline-offset: 7px; }
+.guide-head {
+  position: absolute; inset: 0 0 auto; max-width: 520px; margin: auto; padding: calc(5px + env(safe-area-inset-top)) 20px 5px;
+  display: flex; align-items: center; justify-content: space-between; background: #30261f; font: 17px/1.3 var(--round);
 }
+.guide-head b { margin-left: 5px; color: var(--hat); font-size: 14px; font-weight: 400; }
+.guide-head button, .guide-controls button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.guide-head button span { font-size: 21px; vertical-align: -1px; }
+.guide-sheet {
+  position: absolute; z-index: 1; top: var(--guide-note); inset-inline: 0; width: min(calc(100% - 32px), 390px); margin-inline: auto;
+  padding: 14px 14px 10px; border: 5px solid var(--tray); border-radius: 3px; background: var(--board); color: var(--chalk);
+}
+.guide-cat { position: absolute; z-index: -1; right: 6px; bottom: 100%; width: 90px; height: auto; margin-bottom: -12px; pointer-events: none; }
+.guide-sheet h2 { margin: 0 0 6px; font: 24px/1.2 var(--round); word-break: keep-all; }
+.guide-sheet h2:focus { outline: none; }
+.guide-sheet p { margin: 0; font-size: 15px; line-height: 1.55; word-break: keep-all; }
+.guide-sheet strong { color: #ffdc77; }
+.guide-controls { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; font: 17px/1.2 var(--round); }
+.guide-controls [data-guide="next"] { min-width: 90px; padding: 0 14px; border-radius: 3px; background: var(--hat); color: var(--hat-ink); }
+.guide-controls button:focus-visible, .guide-head button:focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
+.guide-tight .guide-arrow, .guide-tight .guide-cat { visibility: hidden; }
+.guide-animate .guide-arrow path { animation: guide-chalk 550ms var(--ease) both; }
+.guide-animate .guide-arrow path + path { animation-delay: 260ms; animation-duration: 310ms; }
+.guide-animate .guide-touch { animation: guide-tap 820ms 560ms var(--ease) both; }
+@keyframes guide-chalk { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes guide-tap { from { opacity: 0; transform: scale(.35); } 25% { opacity: 1; } to { opacity: 0; transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) {
-  .guide-current::after, .guide-test, .guide-demo .guide-cue { animation: none; }
+  .guide-animate .guide-arrow path, .guide-animate .guide-touch { animation: none; }
 }
 
 /* 홈: 책상 위 종이들. 종이마다 실제 모양이 다르다 */
