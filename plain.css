@@ -299,12 +299,14 @@ main[data-view="home"] { padding-top: 0; }
 .hero { margin: 0 -16px 28px; border: 0; overflow: visible; }
 .room { position: relative; height: 352px; overflow: hidden; background: #fde9cc; }
 .room .hero-img { position: absolute; right: 0; bottom: 0; width: auto; height: 100%; max-width: none; aspect-ratio: auto; object-fit: cover; }
-.board { position: absolute; z-index: 2; left: 14px; right: 14px; top: 6px; padding: 10px 14px 12px; border: 7px solid var(--tray); border-radius: 3px; background: var(--board); }
+.board { position: absolute; z-index: 4; left: 14px; right: 14px; top: 6px; padding: 10px 14px 12px; border: 7px solid var(--tray); border-radius: 3px; background: var(--board); }
 .board h1 { margin: 4px 0 0; font-size: 28px; }
 .board p { font-size: 14px; line-height: 1.45; }
 .board::after { content: ""; position: absolute; right: 14px; bottom: 0; width: 46px; height: 6px; background: #fff; }
 .hero .hero-mascot { position: absolute; z-index: 3; left: -4px; bottom: -22px; width: 196px; max-width: none; }
 .hero .hero-mascot img { display: block; width: 100%; height: auto; filter: none; }
+.hero .hero-mascot.hop { animation: none; }
+.hero .hero-mascot.hop img { animation: catBounce 900ms var(--spring) both; transform-origin: bottom center; }
 .hero .hero-mascot .says { position: absolute; left: 176px; top: 4px; width: max-content; max-width: 164px; white-space: normal; padding: 8px 12px; border: 1.5px solid #3a3027; border-radius: 12px; background: #fff; color: #2e2722; font: 400 15px/1.35 var(--round); animation: none; text-align: left; word-break: keep-all; }
 .hero .hero-mascot .says::after { content: ""; position: absolute; left: -8px; top: 18px; width: 13px; height: 13px; background: #fff; border: solid #3a3027; border-width: 0 0 1.5px 1.5px; transform: rotate(45deg); }
 .mates { position: absolute; z-index: 2; right: 0; bottom: -8px; display: flex; }
@@ -465,6 +467,14 @@ main .corkboard .panel { position: relative; margin: 0 0 24px; padding: 18px 16p
 .ghero .mascot.uni, .questhead .mascot.uni { width: 214px; height: 214px; margin: 0 -50px -84px -40px; }
 .banner .bcat.uni { left: -32px; bottom: -78px; width: 208px; height: 208px; }
 .hero .hero-mascot:has(.uni) { left: -18px; width: 236px; bottom: -32px; }
+.hero .hero-mascot:has(.uni).hop img { animation-name: catBounceUniform; }
+@keyframes catBounceUniform {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-8%) scale(1.03, 0.98); }
+  55% { transform: translateY(0) scale(0.98, 1.02); }
+  75% { transform: translateY(-3%); }
+  100% { transform: none; }
+}
 .hero .hero-mascot:has(.uni) .says { left: 190px; top: 78px; }
 /* v98 편입 */
 .mehead .lvchip [lang="ja"] { font-size: 13px; }
