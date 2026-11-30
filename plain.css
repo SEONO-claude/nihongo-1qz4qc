@@ -139,7 +139,7 @@ span.gmark { border-radius: 0; border-width: 0; font-size: 20px; background: non
 /* 자습실: 같은 카드 넷 대신 차례표 */
 .stgrid { display: block; border-top: 2px solid var(--rule); margin-bottom: 32px; }
 .stcard { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 12px; width: 100%; padding: 14px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.stcard b { font-family: var(--round); font-size: 22px; grid-column: 1; }
+.stcard b { font-family: var(--sans); font-size: 22px; grid-column: 1; }
 .stcard small { grid-column: 2; grid-row: 1; margin: 0; }
 .stcard span { grid-column: 1 / -1; font-size: 14px; }
 .stcard .bar { grid-column: 1 / -1; display: none; }
@@ -203,7 +203,7 @@ body.quizzing main .panel.qcard { background: none; }
 /* 결과: 숫자 상자 셋 대신 한 줄씩, 왼쪽부터 */
 .done { background: none !important; padding: 20px 0 8px; text-align: left; align-items: flex-start; border: 0; }
 .done > .mascot { display: none; }
-.done p { text-align: left; font-family: var(--round); font-size: 30px; line-height: 1.25; }
+.done p { text-align: left; font-family: var(--sans); font-size: 30px; line-height: 1.25; }
 .done .stats { display: block; width: 100%; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--line); }
 .done .stat { display: flex; align-items: baseline; justify-content: space-between; min-width: 0; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 .done .stat small { order: -1; font-size: 15px; color: var(--ink-2); }
@@ -273,7 +273,7 @@ body.quizzing main .panel.qcard { background: none; }
 /* ===== v95 고양이 학교 =====
    밝은 톤과 고양이를 주인공으로 되살린다. 색은 실제 물건에만 준다:
    칠판 초록 = 수업 · 노란 모자 = 숙제와 보조 단추 · 빨간 책가방 = 지금 할 일과 채점 · 하늘 = 시험장 창밖 · 나무 = 책상과 선반. */
-h1, .board h1, .btn, .tabbar button, .eyebrow, .panel .hd, .panel > .eyebrow, .stagename b, .merow b, .melist .merow b, .schoolhd b, .bubble, .feedback .ftext b, .feedback.good b, .feedback.bad b, .tabs button, .seg button, .kname, .mean { font-family: var(--round); font-weight: 400; }
+h1, .board h1, .eyebrow, .panel .hd, .panel > .eyebrow, .stagename b, .schoolhd b, .bubble { font-family: var(--round); font-weight: 400; }
 .btn { border-radius: 8px; border: 1.5px solid var(--edge); background: var(--card); transition: transform 90ms var(--ease); }
 .btn:active, .choice:active, .stcard:active { transform: scale(.98); }
 .btn.pri, main .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
@@ -281,7 +281,7 @@ h1, .board h1, .btn, .tabbar button, .eyebrow, .panel .hd, .panel > .eyebrow, .s
 .choice, .qcard .choice, .opiece { border-radius: 8px; background: var(--card); border: 1.5px solid var(--edge); }
 .top { border-bottom: 0; background: var(--bg); }
 .brand .mark { display: grid; background: transparent; border-radius: 8px; box-shadow: none; }
-.brand { font-family: var(--round); }
+.brand { font-weight: 700; }
 .tabbar { border-top: 1.5px solid var(--line); background: var(--card); box-shadow: none; }
 .tabbar button { font-size: 14px; }
 .tabbar button.on { color: var(--pri-ink); }
@@ -348,7 +348,7 @@ html:has(#app-guide[open]), html:has(#app-guide[open]) body { overflow: hidden; 
 }
 .guide-head {
   position: absolute; inset: 0 0 auto; max-width: 520px; margin: auto; padding: calc(5px + env(safe-area-inset-top)) 20px 5px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--card); color: var(--ink); font: 17px/1.3 var(--round);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--card); color: var(--ink); font: 17px/1.3 var(--sans);
 }
 .guide-head b { margin-left: 5px; color: var(--pri-ink); font-size: 14px; font-weight: 400; }
 .guide-progress { display: flex; gap: 4px; flex-basis: 100%; }
@@ -365,7 +365,7 @@ html:has(#app-guide[open]), html:has(#app-guide[open]) body { overflow: hidden; 
 .guide-sheet h2:focus { outline: none; }
 .guide-sheet p { margin: 0; font-size: 15px; line-height: 1.55; word-break: keep-all; }
 .guide-sheet strong { color: #ffdc77; }
-.guide-controls { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; font: 17px/1.2 var(--round); }
+.guide-controls { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; font: 17px/1.2 var(--sans); }
 .guide-controls [data-guide="next"] { min-width: 90px; padding: 0 14px; border-radius: 3px; background: var(--hat); color: var(--hat-ink); }
 .guide-controls button:focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .guide-head button:focus-visible { outline: 2px solid var(--pri-ink); outline-offset: 2px; }
@@ -387,7 +387,7 @@ html:has(#app-guide[open]), html:has(#app-guide[open]) body { overflow: hidden; 
 /* 홈: 책상 위 종이들. 종이마다 실제 모양이 다르다 */
 main[data-view="home"] .panel { margin-bottom: 26px; }
 main .panel.rvcard.due { padding: 14px 16px; border: 1.5px solid var(--edge); border-top: 5px double var(--pri); background: var(--card); }
-.rvcard.due .chbig b { color: var(--pri-ink); font: 400 44px/1 var(--round); }
+.rvcard.due .chbig b { color: var(--pri-ink); font: 400 44px/1 var(--sans); }
 main .panel.fixcard { padding: 0; border-top: 0; }
 .fixhead { display: flex; align-items: flex-end; gap: 4px; background: var(--sky); padding: 8px 12px 0 6px; }
 .fixhead .fixcat { display: block; width: 104px; height: 104px; margin-bottom: -10px; }
@@ -430,7 +430,7 @@ main .panel.soricard { padding: 12px 16px 16px; border: 7px solid var(--tray); b
 .stcard::before { content: ""; position: absolute; left: 6px; right: 6px; top: 0; bottom: 0; border-radius: 3px 8px 8px 3px; background: linear-gradient(90deg, rgba(0,0,0,.18) 0 10px, transparent 10px) var(--nb); }
 .nb-sori { --nb: #e2604b; } .nb-cards { --nb: #56acd9; } .nb-grammar { --nb: #ffc72e; } .nb-talk { --nb: #5eae72; }
 .stcard .nbl { position: absolute; left: 26px; right: 16px; top: 14px; padding: 8px 4px 7px; background: #fffdf6; color: #2e2722; text-align: center; display: block; font-size: 13px; }
-.stcard .nbl b { display: block; font: 400 21px/1.2 var(--round); }
+.stcard .nbl b { display: block; font: 400 21px/1.2 var(--sans); }
 .stcard .nbl span, .stcard .nbl small { display: block; margin: 0; font-size: 13px; line-height: 1.4; color: #5a4e45; }
 .stcard .nbcat { position: absolute; right: 12px; bottom: -4px; width: 112px; height: 112px; object-fit: contain; }
 
@@ -505,7 +505,7 @@ main .panel:has(.mockintro) { border-top: 0; }
 .qcard.tightest .qhead { padding-top: 0; padding-bottom: 0; }
 .qcard.tightest .bubble { border-width: 0; }
 /* v96 */
-button.gradbadge { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--pri-ink); font: 400 15px/1.3 var(--round); }
+button.gradbadge { min-height: 44px; padding: 0 14px; border: 1.5px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--pri-ink); font: 400 15px/1.3 var(--sans); }
 .hero .hero-mascot .says { top: 38px; }
 /* 홈 아래쪽: 교실 뒤 게시판에 붙은 종이 */
 :root { --cork: #e3b878; }
@@ -607,4 +607,4 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 .gp-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 50%; }
 .gp-cat { position: absolute; width: 34%; bottom: 22%; left: calc(var(--i) * 13.4% - 7%); }
 .gp-cat:nth-of-type(n+8) { bottom: -8%; left: calc((var(--i) - 6) * 17% - 2%); width: 40%; }
-.gradphoto figcaption { padding: 6px 0 2px; font: 400 18px/1.4 var(--round); color: #2e2722; text-align: center; }
+.gradphoto figcaption { padding: 6px 0 2px; font: 400 18px/1.4 var(--sans); color: #2e2722; text-align: center; }
