@@ -1,6 +1,6 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v102'
+const VERSION = 'v103'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-1'   // 그림을 바꾸면 숫자를 올린다
@@ -31,6 +31,12 @@ const FILES = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/favicon-16.png',
+  './icons/favicon-32.png',
+  './icons/favicon-48.png',
+  './icons/favicon.ico',
+  './icons/mark.png',
   './images/home.webp',
   './images/kanji.webp',
   './images/mascot.webp',

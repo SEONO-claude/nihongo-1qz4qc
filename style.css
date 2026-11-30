@@ -801,9 +801,9 @@ button.gradbadge { border: 0; cursor: pointer; font-family: var(--round); }
 .rcbox img { width: 100%; height: auto; border-radius: 3px; display: block; }
 .rcbox p { margin: 10px 0 4px; font-size: 13px; color: var(--ink-2); }
 .sp-auto { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.4; } .sp-auto input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--pink); flex: none; }
-/* 왼쪽 위: 고양이 발바닥 마크 (누르면 꾹 눌리는 젤리) */
-.brand .mark.paw svg { width: 22px; height: 22px; fill: #fff; transition: transform 200ms var(--spring); }
-.brand:active .mark.paw svg { transform: scale(0.82); }
+/* 상단 로고를 누르면 잠깐 작아진다. */
+.brand .mark img { transition: transform 200ms var(--spring); }
+.brand:active .mark img { transform: scale(0.82); }
 
 
 /* ───── 단짝 고양이 더 살리기 ───── */
@@ -950,7 +950,7 @@ body.quizzing .qcard > .q { flex: 1; display: flex; flex-direction: column; alig
 .hero-mascot, .nodemascot, .op-start, .chest.shake { animation: none; }
 .hero-mascot.hop { animation: catBounce 900ms var(--spring) both; }
 /* 4. 창·목록은 튕기지 않고 부드럽게, 튕김은 축하 순간에만 */
-.tabs button, .kcell, .hkrow, .tscene, .opiece, .catcard, .brand .mark.paw svg { transition-timing-function: var(--ease); }
+.tabs button, .kcell, .hkrow, .tscene, .opiece, .catcard, .brand .mark img { transition-timing-function: var(--ease); }
 #kdetail, .feedback, .soundpanel { animation-timing-function: var(--ease); }
 .xpbadge b { color: var(--ink); font-weight: 400; }
 /* 퀘스트 칸 번호도 진한 분홍(흰 숫자 대비 5:1), 졸업 시험 칸은 노랑에 어두운 글씨 */
