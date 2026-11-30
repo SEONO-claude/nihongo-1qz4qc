@@ -468,6 +468,61 @@ main .corkboard .panel { position: relative; margin: 0 0 24px; padding: 18px 16p
   100% { transform: none; }
 }
 .hero .hero-mascot:has(.uni) .says { left: 190px; top: 78px; }
+
+/* 1학년 1학기 교과서 */
+main[data-view="book"] { transition-property: none; }
+.book-board {
+  padding: 14px;
+  border: 8px solid #c98f52;
+  background: #2d674d;
+  color: #fff8ea;
+}
+.book-board h1 { margin: 0; color: inherit; font-size: 24px; }
+.book-count, .book-final p { margin: 8px 0; }
+.book-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.book-board .btn { background: #fff8ea; border-color: #fff8ea; color: #244c3a; }
+.book-board .btn.pri { background: #ffd04a; border-color: #ffd04a; color: #2d2620; }
+.book-lesson { border-top: 1px solid #729983; margin-top: 10px; padding-top: 8px; }
+.book-lesson h2 { margin: 0 0 4px; font-size: 17px; }
+.book-word {
+  width: 100%; min-width: 0; min-height: 44px; padding: 4px;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.book-words { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
+.book-word { display: grid; grid-template-rows: 22px auto; align-content: start; justify-items: center; padding-inline: 0; }
+.book-word strong { font: 600 clamp(24px, 6.4vw, 26px)/1.25 var(--jp); white-space: nowrap; }
+.book-reading { font: 400 clamp(13px, 3.4vw, 14px)/22px var(--jp); color: #c9dccf; }
+.book-word.sure .book-reading { color: #ffd04a; font-weight: 700; }
+.book-lesson-button { align-self: center; justify-self: center; width: min(100%, 76px); min-height: 44px; }
+.book-meaning { min-height: 1.6em; margin: 4px 0 0; color: #fff8ea; font-size: 13px; line-height: 1.6; }
+.book-meaning:empty { min-height: 0; margin: 0; }
+.book-final { margin-top: 12px; }
+/* 긴 화면에서도 뒤쪽 과를 위로 올릴 수 있는 책 아래 여백. */
+main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 22dvh) + env(safe-area-inset-bottom)); }
+.book-result > p:not(.book-meaning) { margin: 6px 0; }
+.book-companion { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.book-companion .book-cat { display: block; flex: none; width: clamp(150px, 53vw, 212px); height: auto; }
+@media (max-height: 680px) {
+  .book-result > p:not(.book-meaning) { margin: 3px 0; }
+  .book-companion { margin-top: 0; }
+  .book-companion .book-cat { width: clamp(150px, 42vw, 175px); }
+}
+.book-companion .says {
+  position: relative; margin: 0; padding: 8px 10px;
+  border: 1.5px solid #3a3027; border-radius: 12px; background: #fff; color: #2e2722;
+  font: 400 16px/1.35 var(--round); word-break: keep-all;
+}
+.book-companion .says::after {
+  content: ""; position: absolute; left: -6px; top: calc(50% - 5px);
+  width: 10px; height: 10px; background: #fff; border: solid #3a3027;
+  border-width: 0 0 1.5px 1.5px; transform: rotate(45deg);
+}
+.book-board :focus-visible { outline: 2px solid #ffd04a; outline-offset: 2px; }
+.book-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.book-word.filled .book-reading span { animation: bookWrite 160ms linear calc(var(--letter) * 55ms) both; }
+@keyframes bookWrite { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .book-word.filled .book-reading span { animation: none; } }
+
 /* v98 편입 */
 .mehead .lvchip [lang="ja"] { font-size: 13px; }
 .mehead p { line-height: 1.5; }

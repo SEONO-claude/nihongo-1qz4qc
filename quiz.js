@@ -257,8 +257,8 @@ function metKanji() {
   return new Set((progress.learnedKanji || []).map(k => k.startsWith('hk:') ? k.split(':').slice(1, 3).join(':') : k.split(':')[1]))
 }
 // 그 학기(칸)에 든 한자: { n 전체, met 맞혀 본 것 }
-function termMet(st) {
-  const all = new Set(), met = metKanji()
+function termKanji(st) {
+  const all = new Set()
   for (const part of st.parts) {
     if (part.t === 'kanji') {
       let pool = Object.keys(KANJI).filter(c => part.grades.includes(KANJI[c].grade))
@@ -269,6 +269,10 @@ function termMet(st) {
       ids.filter((_, i) => part.half == null || (i >= m) === !!part.half).forEach(x => all.add(x))
     }
   }
+  return all
+}
+function termMet(st) {
+  const all = termKanji(st), met = metKanji()
   return { n: all.size, met: [...all].filter(x => met.has(x)).length }
 }
 function partQuestions(part, wrong) {

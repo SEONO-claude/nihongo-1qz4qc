@@ -22,6 +22,7 @@ function saveProgress() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)) } catch { /* 저장이 막힌 브라우저 */ }
 }
 const progress = loadProgress()
+const oldTextbookDate = progress.lastStudy || ''
 // 효과음 켬/끔(sound)과 한국 소리 수업 기록(rules)이 한 칸을 쓰던 것을 나눈다
 if (progress.sound && typeof progress.sound === 'object') { progress.rules = { ...progress.sound, ...progress.rules }; progress.sound = true }
 if (!progress.termsMig) {
@@ -383,6 +384,49 @@ function currentStageIndex() {
 }
 function schoolOf(id) { return SCHOOLS.find(s => s.id === id) }
 
+function textbookEntry(key) {
+  return progress.book?.[key] || (progress.learnedKanji.includes(key) ? { d: oldTextbookDate } : null)
+}
+function textbookDue(date = todayStr()) {
+  return TEXTBOOK_KEYS.filter(key => {
+    const entry = textbookEntry(key)
+    return entry?.d && !entry.on && entry.d < date
+  })
+}
+function textbookQuestions(lesson) {
+  const keys = TEXTBOOK[lesson].keys
+  return shuffle(keys.filter(key => !textbookEntry(key)?.on)).concat(shuffle(keys.filter(key => textbookEntry(key)?.on))).map(questionFromKey)
+}
+function textbookFinalOpen() {
+  return stageCleared('e1') || TEXTBOOK_KEYS.filter(textbookEntry).length >= TEXTBOOK_PASS
+}
+function recordTextbookAnswer(qz, key, date) {
+  qz.bookUndo = null
+  if (!TEXTBOOK_KEYS.includes(key)) return
+  const saved = progress.book?.[key], before = textbookEntry(key)
+  if (saved?.on || (saved && saved.d >= date)) return
+  const after = { d: before?.d || date }
+  if (before?.d && before.d < date) after.on = date
+  const change = after.on ? 'sure' : before ? '' : 'faint'
+  qz.bookUndo = { key, saved, after, change, wasLearned: progress.learnedKanji.includes(key) }
+  ;(progress.book || (progress.book = {}))[key] = after
+  if (change) (qz.bookChanges || (qz.bookChanges = {}))[key] = change
+}
+function toggleTextbookAnswer(qz, unsure) {
+  if (!qz.bookUndo) return
+  const { key, saved, after, change, wasLearned } = qz.bookUndo
+  if (unsure) {
+    if (saved) progress.book[key] = saved
+    else delete progress.book[key]
+    if (!wasLearned) progress.learnedKanji = progress.learnedKanji.filter(k => k !== key)
+    if (change) delete qz.bookChanges[key]
+  } else {
+    progress.book[key] = after
+    if (!wasLearned && !progress.learnedKanji.includes(key)) progress.learnedKanji.push(key)
+    if (change) qz.bookChanges[key] = change
+  }
+}
+
 function newQuiz() {
   // 잠긴 학년·수준·급수를 골라 두었으면 '전체'로
   if (state.quizGrade && !isOpen('kanji', state.quizGrade)) state.quizGrade = 0
@@ -391,6 +435,8 @@ function newQuiz() {
   const wrong = { kanji: progress.wrongKanji, verb: progress.wrong, grammar: progress.wrongGrammar }
   const list = state.quizMode === 'sound' ? buildSound()
     : state.quizMode === 'stage' ? stageList(STAGES.find(s => s.id === state.stage), wrong)
+    : state.quizMode === 'lesson' ? textbookQuestions(state.textbookLesson)
+    : state.quizMode === 'bookreview' ? textbookDue().slice(0, 10).map(questionFromKey)
     : state.quizMode === 'kanji' ? buildKanjiQuiz(state.quizGrade, progress.wrongKanji)
     : state.quizMode === 'review' ? dueKeys().slice(0, 10).map(questionFromKey).filter(Boolean)
     : state.quizMode === 'mini' ? buildMini(wrong)
@@ -407,7 +453,10 @@ function newQuiz() {
   state.quiz = { list, i: 0, picked: null, right: 0, missed: [], combo: 0, best: 0, xp: 0, built: [], fixedSure: 0, qStart: Date.now() }
 }
 function stageList(st, wrong) {
-  const list = buildStageQuiz(st, wrong)
+  const filled = st.id === 'e1' ? TEXTBOOK_KEYS.filter(textbookEntry) : []
+  const list = filled.length < TEXTBOOK_PASS ? buildStageQuiz(st, wrong) : shuffle(st.parts.flatMap(part => part.t === 'kanji'
+    ? shuffle(filled).slice(0, part.n).map(questionFromKey)
+    : partQuestions(part, wrong)))
   return st.boss ? list : orderStage(list, (progress.tries || {})[st.id] || 0)
 }
 // 2분 수업: 쪽지 시험 2문제 + 지금 학기 문제로 5문제. 마지막은 맞혀 본 적 있는 문제로 (끝이 좋으면 기억도 좋게 남는다)
@@ -490,7 +539,7 @@ function quizBusy() {
   const qz = state.quiz
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
-const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori']
+const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori', 'lesson', 'bookreview']
 function confirmQuizExit() {
   return confirm(`여기서 그만둘까요?\n${state.quizMode === 'place' ? '편입 시험은 끝까지 풀어야 기록돼요' : '지금까지 푼 문제는 기록돼요'}`)
 }
@@ -524,7 +573,10 @@ function go(view, fromHistory) {
   }
   if (view === 'talk' && !fromHistory) state.talkScene = null
   render()
-  window.scrollTo(0, 0)
+  if (view !== 'book') window.scrollTo(0, 0)
+  // 뒤로 갈 때 브라우저가 돌려 놓은 위치 위에서 교과서의 다음 줄을 맞춘다.
+  else if (fromHistory) requestAnimationFrame(scrollTextbook)
+  else scrollTextbook()
 }
 // 휴대폰 뒤로 가기: 열린 창부터 닫고, 그다음 이전 화면으로
 try { history.replaceState({ v: 'home' }, '') } catch { /* 무시 */ }
@@ -606,7 +658,7 @@ function wrapPhrases(root) {
 }
 
 function render() {
-  const navV = state.view in STUDY || (state.view === 'quiz' && ['hansori', 'sound', 'friend'].includes(state.quizMode)) ? 'study' : state.view
+  const navV = state.view === 'book' ? 'quiz' : state.view in STUDY || (state.view === 'quiz' && ['hansori', 'sound', 'friend'].includes(state.quizMode)) ? 'study' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
   app.dataset.view = state.view
@@ -648,12 +700,73 @@ function bar(label, done, total) {
 
 function lessonButtonText(stage) { return stage.boss ? '졸업 시험 보기' : '수업 계속' }
 
+function textbookCounts() {
+  const entries = TEXTBOOK_KEYS.map(textbookEntry).filter(Boolean)
+  return { read: entries.length, sure: entries.filter(entry => entry.on).length }
+}
+function nextTextbookLesson() {
+  const first = TEXTBOOK.findIndex(lesson => lesson.keys.some(key => !textbookEntry(key)))
+  return first >= 0 ? first : TEXTBOOK.findIndex(lesson => lesson.keys.some(key => !textbookEntry(key)?.on))
+}
+function textbookRow(keys, changes = {}, action = '') {
+  return `<div class="book-words">${keys.map(key => {
+    const [word, reading] = textbookWord(key), entry = textbookEntry(key)
+    const status = !entry ? '' : entry.on ? 'sure' : 'faint'
+    const label = !entry ? '읽기 비어 있음' : entry.on ? '확실' : '미묘'
+    const ink = !entry ? '' : changes[key] ? [...reading].map((c, i) => `<span style="--letter:${i}">${c}</span>`).join('') : reading
+    return `<button type="button" class="book-word ${status}${changes[key] ? ' filled' : ''}" data-act="bookMeaning" data-key="${key}"><span class="book-reading" lang="ja">${ink}</span><strong lang="ja">${word}</strong><span class="book-sr">${label}</span></button>`
+  }).join('')}${action}</div><p class="book-meaning" role="status"></p>`
+}
+function textbookView() {
+  const { read, sure } = textbookCounts(), next = nextTextbookLesson(), due = Math.min(10, textbookDue().length)
+  const showFinal = !due && read === TEXTBOOK_KEYS.length
+  return `<button class="backstudy" data-act="bookBack">${icon('left')}성적표</button>
+  <section class="book-board">
+    <h1>1학년 1학기 교과서</h1><p class="book-count">읽게 된 낱말 ${read} / ${TEXTBOOK_KEYS.length} · 확실 ${sure}</p>
+    ${due ? `<div class="book-actions"><button class="btn pri" data-act="bookReview">흐린 읽기 ${due}개 다시 보기</button></div>` : ''}
+    ${TEXTBOOK.map((lesson, i) => {
+      const title = `${i + 1}과 ${lesson.name}`, current = i === next
+      const label = lesson.keys.every(key => textbookEntry(key)?.on) ? '다시' : current ? '시작' : '풀기'
+      const action = `<button type="button" class="btn book-lesson-button${current ? ' pri' : ''}" data-act="bookLesson" data-lesson="${i}" aria-label="${title} ${label}">${label}</button>`
+      return `<section class="book-lesson"><h2${current && i > 0 && !due && !showFinal ? ' data-book-next' : ''}>${title}</h2>
+      ${textbookRow(lesson.keys, {}, action)}</section>`
+    }).join('')}
+    <div class="book-final">${textbookFinalOpen() ? `<button class="btn pri" data-act="startStage" data-id="e1"${showFinal ? ' data-book-final' : ''}>기말시험 보기</button>` : `<p>${TEXTBOOK_PASS}개를 채우면 기말시험을 볼 수 있어요 · ${TEXTBOOK_PASS - read}개 남음</p>`}</div>
+  </section>`
+}
+function scrollTextbook() {
+  if (state.view !== 'book') return
+  const next = app.querySelector('[data-book-next]'), final = app.querySelector('[data-book-final]')
+  let offset = 0
+  if (next) offset = window.scrollY + next.getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom - 8
+  if (final) offset = window.scrollY + final.getBoundingClientRect().bottom - document.querySelector('.tabbar').getBoundingClientRect().top + 8
+  window.scrollTo({ top: offset, behavior: 'instant' })
+}
+function textbookResult(qz) {
+  const lesson = state.quizMode === 'lesson' ? state.textbookLesson : null
+  const keys = lesson === null ? qz.list.map(q => q.key) : TEXTBOOK[lesson].keys
+  const changes = qz.bookChanges || {}, values = Object.values(changes)
+  const faint = values.filter(value => value === 'faint').length, sure = values.filter(value => value === 'sure').length
+  const message = keys.every(textbookEntry) ? '이 줄 다 읽었네' : '남은 건 내일 또 보자'
+  return `<section class="book-board book-result">
+    ${textbookRow(keys, changes)}
+    ${faint ? `<p>오늘 읽게 된 낱말 ${faint}개</p>` : ''}${sure ? `<p>확실해진 낱말 ${sure}개</p>` : ''}
+    <div class="book-actions">${lesson !== null && lesson + 1 < TEXTBOOK.length ? `<button class="btn pri" data-act="bookLesson" data-lesson="${lesson + 1}">다음 과</button>` : ''}
+    <button class="btn" data-act="openTextbook">교과서 보기</button></div>
+  </section><div class="book-companion">${mascot('mascot', 'book-cat')}<p class="says">${message}</p></div>
+  ${qz.missed.length ? `<div class="panel"><div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${wrongReviewRows(qz.missed)}</div>` : ''}`
+}
+
 // ───── 홈 (진도) ─────
 function homeView() {
   const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
   const weekday = new Date().toLocaleDateString('ko-KR', { weekday: 'long' })
   const t = todayStats(), s = monthDays().length
   const nextSt = STAGES[currentStageIndex()]
+  const textbookTerm = nextSt.id === 'e1', book = textbookTerm ? textbookCounts() : null
+  const bookStarted = !!(book?.read || progress.bookStarted)
+  const bookLine = book ? `교과서 ${book.read} / ${TEXTBOOK_KEYS.length} · 확실 ${book.sure}` : ''
+  const bookButton = book ? textbookFinalOpen() ? '기말시험 보기' : `${nextTextbookLesson() + 1}과 ${bookStarted ? '계속' : '시작'}` : ''
   const allClear = STAGES.every(x => stageCleared(x.id))
   const lead = allClear ? `졸업 뒤 목표 · 다 익힌 문법 ★ ${masterCount('g:')} / ${GRAMMAR.length}`
     : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
@@ -666,16 +779,17 @@ function homeView() {
   <div class="panel nextgoal">
     <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
     <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
-      <div><b>${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기</b><small>${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과</small></div>
-      <button class="btn pri" data-act="questContinue">${lessonButtonText(nextSt)}</button></div>
+      <div><b>${textbookTerm ? '1학년 1학기 교과서' : `${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기`}</b><small>${bookLine || `${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과`}</small></div>
+      <button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button></div>
     ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
   </div>`
 
   const away = daysAway(), dueN = dueKeys().length
   const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
-  const main = fresh ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${lessonButtonText(nextSt)}</button>`
-  const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
+  const suggestPlacement = fresh && !bookStarted
+  const main = suggestPlacement ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button>`
+  const second = suggestPlacement ? `<button class="btn" data-act="questContinue">${bookButton || '1학년부터'}</button>` : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
   return `
@@ -685,7 +799,7 @@ function homeView() {
       <div class="board">
         <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
-        <p>${fresh ? '편입 시험 12문제로 들어갈 학년을 정해요' : lead}</p>
+        <p>${suggestPlacement ? '편입 시험 12문제로 들어갈 학년을 정해요' : bookLine || lead}</p>
       </div>
       <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
       <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
@@ -941,7 +1055,7 @@ function optionText(x) {
 function verbOptions(selected) {
   return Object.entries(VERB_LEVELS).map(([lv, name]) => {
     const items = WORDS.map((x, i) => [x, i]).filter(([x]) => verbLevel(x) === lv)
-    if (items.length && !isOpen('verb', lv)) return `<optgroup label="${name} 동사 ${items.length}개 · 잠김" disabled></optgroup>`
+    if (items.length && !isOpen('verb', lv)) return `<optgroup label="${name} 동사 ${items.length}개 · ${unlockHint('verb', lv, true)}" disabled></optgroup>`
     return items.length ? `<optgroup label="${name} 동사 ${items.length}개">${items.map(([x, i]) => `<option value="${i}" ${i === selected ? 'selected' : ''}>${optionText(x)}</option>`).join('')}</optgroup>` : ''
   }).join('')
 }
@@ -1284,7 +1398,7 @@ function wrongReviewRows(missed) {
 }
 function placeDoneView(qz) {
   const p = qz.place, [school, ...rest] = p.label.split(' ')
-  const list = qz.missed.length || p.excluded ? `<div class="row">내일 쪽지 시험에는 편입할 학기까지의 ${qz.missed.length}문제가 나와요</div>${wrongReviewRows(qz.missed)}` : ''
+  const list = qz.missed.length ? `<div class="row">내일 쪽지 시험에는 편입할 학기까지의 ${qz.missed.length}문제가 나와요</div>${wrongReviewRows(qz.missed)}` : ''
   const excluded = p.excluded ? `<div class="row">윗학기에서 틀린 ${p.excluded}문제는 그 학년에서 배워요</div>` : ''
   return `<div class="panel">
     <div class="placedone">${mascot('cheer')}
@@ -1535,10 +1649,11 @@ function questView() {
     const cell = (st) => {
       const gi = first + s.stages.indexOf(st), open = stageUnlocked(gi), stars = stageStars(st.id), here = gi === cur && !grad
       const cls = ['rcell', stars ? 'clear' : here ? 'here' : open ? 'open' : 'lock'].join(' ')
-      const tm = st.boss || !open ? null : termMet(st), metHTML = tm && tm.n ? `<small class="rmet">${tm.met} / ${tm.n}${st.school === 'high' ? '개' : '자'}</small>` : ''
+      const tm = st.boss || !open ? null : st.id === 'e1' ? { n: TEXTBOOK_KEYS.length, met: textbookCounts().read } : termMet(st)
+      const metHTML = tm && tm.n ? `<small class="rmet">${tm.met} / ${tm.n}${st.school === 'high' ? '개' : '자'}</small>` : ''
       const inner = stars ? starsHTML(stars) : here ? '<span class="rgo">시작</span>' : open ? '<span class="rgo">풀기</span>' : LOCK
-      const label = st.boss ? `${s.name} 졸업 시험` : `${s.name} ${st.name}`
-      return `<button class="${cls}" data-act="startStage" data-id="${st.id}" ${open ? '' : 'disabled'} aria-label="${label}${stars ? ' 성적 ' + gradeOf(stars) : ''}">${st.boss ? `<span class="rboss"><span lang="ja">卒</span> 졸업 시험</span>` : ''}${inner}${metHTML}</button>`
+      const label = st.boss ? `${s.name} 졸업 시험` : `${s.name} ${st.name}${st.id === 'e1' ? ' 교과서' : ''}`
+      return `<button class="${cls}" data-act="${st.id === 'e1' ? 'openTextbook' : 'startStage'}" data-id="${st.id}" ${open ? '' : 'disabled'} aria-label="${label}${stars ? ' 성적 ' + gradeOf(stars) : ''}">${st.boss ? `<span class="rboss"><span lang="ja">卒</span> 졸업 시험</span>` : ''}${inner}${metHTML}</button>`
     }
     const grades = []
     for (const st of s.stages) {
@@ -1624,6 +1739,11 @@ function stageDoneView() {
 // 문제를 푸는 동안에는 앱 머리줄이 없으므로 소리 버튼을 문제 화면 머리에도 둔다
 const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-act="music"></button><button class="soundbtn" data-act="sound"></button></span>'
 function quizHeader() {
+  if (['lesson', 'bookreview'].includes(state.quizMode) || (state.quizMode === 'stage' && state.stage === 'e1')) {
+    const title = state.quizMode === 'lesson' ? `${state.textbookLesson + 1}과 ${TEXTBOOK[state.textbookLesson].name}` : state.quizMode === 'bookreview' ? '흐린 읽기 다시 보기' : '기말시험'
+    return `<div class="stagebar"><button class="btn icon-only" data-act="openTextbook" aria-label="교과서로">${icon('left')}</button>
+      <div class="stagename"><small>1학년 1학기</small><b>${title}</b></div>${soundButtons()}</div>`
+  }
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
     const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', '', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
@@ -1682,10 +1802,11 @@ function quizView() {
   if (state.quizMode === 'sound' && state.soundPhase === 'learn') return quizHeader() + soundLearnView()
   if (!qz.t0) qz.t0 = Date.now()
   if (!qz.list.length && state.quizMode === 'review') return quizHeader() + `<div class="panel"><div class="gempty">${mascot('cheer')}<p>오늘 복습할 문제가 없어요<br>틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요</p><button class="btn pri" data-go="home">홈으로</button></div></div>`
+  if (!qz.list.length && state.quizMode === 'bookreview') return quizHeader() + `<div class="panel"><p>다시 볼 흐린 읽기가 없어요</p><button class="btn" data-act="openTextbook">교과서 보기</button></div>`
   if (!qz.list.length) return quizHeader() + `
   <div class="panel"><div class="gempty">${mascot('think')}<p>저장한 문법이 아직 없어요.<br><b>문법</b> 메뉴에서 헷갈리는 문법에 <b>☆ 저장</b>을 눌러 보세요</p>
     <button class="btn pri" data-go="grammar">문법 보러 가기</button></div></div>`
-  if (qz.i >= qz.list.length) return quizHeader() + (state.quizMode === 'stage' ? stageDoneView() : quizDoneView())
+  if (qz.i >= qz.list.length) return quizHeader() + (state.quizMode === 'stage' ? stageDoneView() : ['lesson', 'bookreview'].includes(state.quizMode) ? textbookResult(qz) : quizDoneView())
   const q = qz.list[qz.i]
   const answered = qz.picked !== null
   const ok = answered && q.choices[qz.picked].ok
@@ -1922,13 +2043,13 @@ function showQuizDone(qz) {
   if (state.quizMode === 'hansori') { const b = progress.hsBest || (progress.hsBest = {}); b[state.hsId] = Math.max(b[state.hsId] || 0, qz.right); saveProgress() }
   render()
   SFX.done()
-  confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
+  if (!['lesson', 'bookreview'].includes(state.quizMode)) confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 function pickAgain(qz, q, i, x, y) {
   const ok = q.choices[i].ok
   qz.sureWrong = qz.sureFixed = qz.justMastered = false
-  if (ok) qz.againRight++
+  if (ok) { qz.againRight++; recordTextbookAnswer(qz, q.key, todayStr()); if (qz.bookUndo) saveProgress() }
   qz.say = ok ? '이번에는 맞혔어요' : pickOne(ENCOURAGE)
   render()
   ok ? SFX.good() : SFX.bad()
@@ -2006,10 +2127,13 @@ function recentKeys() { return new Set(progress.recentQ || []) }
 function recordQuizAnswer(qz, q, ok, fast, at) {
   const date = todayStr(0, at), stats = todayStats(date)
   stats.solved++
+  if (state.quizMode === 'lesson') progress.bookStarted = true
   if (q.key) { const r = (progress.recentQ || []).filter(x => x !== q.key); r.push(q.key); progress.recentQ = r.slice(-400) }
   const m = q.mode || state.quizMode
   const learned = m === 'kanji' ? 'learnedKanji' : m === 'grammar' ? 'learnedGrammar' : m === 'talk' ? 'learnedTalk' : m === 'ono' ? 'learnedOno' : 'learnedForms'
   const wrong = m === 'kanji' ? 'wrongKanji' : m === 'grammar' ? 'wrongGrammar' : m === 'talk' ? 'wrongTalk' : m === 'ono' ? 'wrongOno' : 'wrong'
+  qz.bookUndo = null
+  if (ok) recordTextbookAnswer(qz, q.key, date)
   markStudy(date)
   // 쪽지 시험: 틀리면 내일, 맞히면 3일 → 7일 → 30일 뒤, 네 번 맞히면 끝
   const rv = progress.review || (progress.review = {})
@@ -2097,10 +2221,24 @@ function studyView() {
     ${last ? `<button class="merow" data-go="${last}"><span><b>${STUDY[last]}</b><small>마지막으로 보던 과목</small></span><i aria-hidden="true">›</i></button>` : ''}
     <button class="merow" data-act="hsOpen" data-id="${g.id}"><span><b><span class="fno">공식 ${HS_ORDER.indexOf(g.id) + 1}</span>${jaTag(g.name)}</b><small>다음에 익힐 발음 공식</small></span><i aria-hidden="true">›</i></button></div>`
 }
-const VIEWS = { study: studyView, sori: soriView, me: meView, home: homeView, kanji: kanjiView, cards: cardsView, conj: conjView, grammar: grammarView, talk: talkView, quiz: quizPage }
+const VIEWS = { study: studyView, sori: soriView, me: meView, home: homeView, kanji: kanjiView, cards: cardsView, conj: conjView, grammar: grammarView, talk: talkView, quiz: quizPage, book: textbookView }
+
+function openTextbook() {
+  if (state.view === 'quiz' && history.state?.bookQuiz) { history.back(); return }
+  if (state.view === 'home') history.pushState({ v: 'quiz' }, '')
+  go('book')
+}
+function startTextbookQuiz(mode, lesson) {
+  if (state.view === 'book') history.pushState({ v: 'quiz', bookQuiz: true }, '')
+  state.textbookLesson = lesson
+  state.quizMode = mode; state.view = 'quiz'
+  newQuiz(); render(); window.scrollTo(0, 0)
+  return true
+}
 
 function startStage(id) {
-  if (state.view !== 'quiz' || !SPECIAL.includes(state.quizMode)) history.pushState({ v: 'quiz' }, '')
+  if (id === 'e1' && !textbookFinalOpen()) { openTextbook(); return }
+  if (state.view !== 'quiz' || !SPECIAL.includes(state.quizMode)) history.pushState({ v: 'quiz', bookQuiz: state.view === 'book' }, '')
   state.stage = id; state.quizMode = 'stage'; state.view = 'quiz'; state.kanji = null
   newQuiz(); render(); window.scrollTo(0, 0)
 }
@@ -2118,6 +2256,11 @@ const ACTIONS = {
   grammarLevel(btn) { closePane(); state.grammarLevel = btn.dataset.level; state.grammarOpen = null },
   startStage(btn) { startStage(btn.dataset.id); return true },
   questContinue() { startStage(STAGES[currentStageIndex()].id); return true },
+  openTextbook() { openTextbook(); return true },
+  bookBack() { history.back(); return true },
+  bookLesson(btn) { return startTextbookQuiz('lesson', Number(btn.dataset.lesson)) },
+  bookReview() { return startTextbookQuiz('bookreview') },
+  bookMeaning(btn) { btn.closest('.book-words').nextElementSibling.textContent = textbookWord(btn.dataset.key)[2]; return true },
   toMap() { state.quizMode = 'verb'; state.quizTab = 'quest'; state.view = 'quiz'; render(); window.scrollTo(0, 0); return true },
   quizTab(btn) {
     const h = history.state
@@ -2226,6 +2369,7 @@ const ACTIONS = {
     if (qz.unsure) { if (qz.undo) rv[q.key] = qz.undo; else delete rv[q.key]; qz.undo = null }
     else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1), unsure: true } }
     qz.unsure = !qz.unsure
+    toggleTextbookAnswer(qz, qz.unsure)
     saveProgress(); SFX.tap()
   },
   mockGo() { state.mockIntro = false; state.quiz.qStart = Date.now(); window.scrollTo(0, 0) },
