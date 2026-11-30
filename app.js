@@ -349,8 +349,6 @@ function mascot(mood = 'mascot', cls = 'mascot') {
     : b.id === 'mike' ? (IMAGES[mood] || IMAGES.mascot) : (IMAGES[`cat-${b.id}-${mood}`] || catImage(b))
   return src ? `<img class="${cls}${o !== 'elem' ? ' uni' : ''}" src="${src}" alt="${b.name}" width="320" height="320">` : ''
 }
-const CHEERS = ['정답이에요', '잘했어요', '완벽해요', '좋아요, 그대로 가요', '역시 내 친구']
-const ENCOURAGE = ['괜찮아요, 다음엔 맞힐 거예요', '아깝다, 한 번 더 봐요', '틀려도 괜찮아요', '이제 기억했죠']
 const pickOne = list => list[Math.floor(Math.random() * list.length)]
 
 // ───── 공통 ─────
@@ -1220,7 +1218,7 @@ function grammarView() {
     const n = l === 'saved' ? saved.length : GRAMMAR.filter(g => g.level === l).length
     return `<button class="${lv === l ? 'on' : ''}" data-act="grammarLevel" data-level="${l}">${l === 'saved' ? '★ 저장' : l}<span class="num">${n}</span></button>`
   }).join('')
-  const ghero = `<div class="ghero">${mascot('think')}<div><h1>문법</h1><p>주제별로 묶어 보고, 헷갈리는 짝까지 한 번에 · 어려운 건 ☆로 모아 두기</p></div></div>`
+  const ghero = `<div class="ghero">${mascot('think')}<div><h1>문법</h1><p>비슷한 표현을 비교하고, 어려운 표현은 ☆로 모아 두세요.</p></div></div>`
   const quizOpen = lv === 'saved' || isOpen('grammar', lv)
   const list = lv === 'saved' ? GRAMMAR.filter(g => saved.includes(g.id)) : GRAMMAR.filter(g => g.level === lv)
   const seen = list.filter(g => progress.seenGrammar.includes(g.id)).length
@@ -1237,7 +1235,7 @@ function grammarView() {
         <div class="gconnect"><b>접속</b>${g.connect}</div>
         <p class="gexplain">${g.explain}</p>
         ${g.examples.map(e => `<div class="gex"><span class="jp" lang="ja">${gMark(e.jp)}</span><span class="ko">${e.ko}</span></div>`).join('')}
-        ${sim.length ? `<div class="gsim"><b>헷갈리는 짝</b><div class="gsimlist">${sim.map(x => `<button class="gsimbtn" data-act="grammarJump" data-id="${x.id}"><span lang="ja">${furi(x.pattern)}</span><small>${x.level} · ${x.meaning}</small></button>`).join('')}</div>${g.diff ? `<p>${g.diff}</p>` : ''}</div>` : ''}
+        ${sim.length ? `<div class="gsim"><b>비슷한 문법 표현</b><div class="gsimlist">${sim.map(x => `<button class="gsimbtn" data-act="grammarJump" data-id="${x.id}"><span lang="ja">${furi(x.pattern)}</span><small>${x.level} · ${x.meaning}</small></button>`).join('')}</div>${g.diff ? `<p>${g.diff}</p>` : ''}</div>` : ''}
         <button class="btn gstar${star ? ' on' : ''}" data-act="grammarStar" data-id="${g.id}">${star ? '★ 저장됨' : '☆ 헷갈려요, 저장'}</button>
       </div>` : ''}
     </div>`
@@ -1269,7 +1267,7 @@ const CAT_LINES = {
   kuro: ['흥, 오늘도 왔네', '틀린 문제는 다 적어 뒀어', '조금만 더 하면 수야'],
   shiro: ['천천히 해도 괜찮아', '느긋하게 읽어 보자', '쉬었다 가도 돼'],
   mikan: ['한 판 더 하자', '맞히면 나 점프한다', '오늘 기운 넘쳐'],
-  moka: ['헷갈리는 짝부터 정리해 볼까', '오늘은 복습부터 어때', '차분히 하나씩'],
+  moka: ['비슷한 표현부터 비교해 볼까', '오늘은 복습부터 어때', '차분히 하나씩'],
   hachi: ['달려 볼까', '오늘도 한 바퀴 돌자', '준비 운동은 끝났어'],
   gin: ['조용히, 꾸준히', '한 문제씩 쌓이고 있어', '오늘도 수고했어'],
   tora: ['어려운 것도 덤벼 봐', '틀려도 다시 하면 돼', '오늘은 몇 개 맞힐까'],
@@ -1302,7 +1300,7 @@ function correctionCardHTML() {
     return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
   }).join('')
   return `<div class="panel fixcard">
-    <div class="fixhead"><div class="eyebrow">오늘의 교정</div>${done ? `<b>${done.ok ? '맞았어, 이 짝은 안 헷갈리네' : '헷갈렸지, 내일 또 나와'}</b>` : ''}</div>
+    <div class="fixhead"><div class="eyebrow">오늘의 교정</div>${done ? `<b>${done.ok ? '맞았어. 이 문장에는 그 표현이 맞아.' : '정답을 확인해 봐. 내일 쪽지 시험에 나와.'}</b>` : ''}</div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
     ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
@@ -1727,7 +1725,7 @@ function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
     const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', '', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
-      hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '미묘학교', '편입 시험', '12문제로 들어갈 학년 정하기'] }[state.quizMode]
+      hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '문법 표현 비교', '오늘의 교정', '빈칸 10문제'], place: ['sun', '미묘학교', '편입 시험', '12문제로 들어갈 학년 정하기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" ${state.quizMode === 'friend' ? 'data-act="subExit"' : 'data-go="home"'} aria-label="${state.quizMode === 'friend' ? '발음 공식으로' : '홈으로'}">${icon('left')}</button>`}
       <div class="stagename"><small>${[H[1], H[3]].filter(Boolean).join(' · ')}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
@@ -1820,7 +1818,6 @@ function quizView() {
   const hintM = String(q.prompt || '').match(/<span class="dim">·\s*([\s\S]*?)<\/span>/)
   const hint = hintM ? hintM[1] : ''
   const promptMain = hintM ? q.prompt.replace(hintM[0], '').replace(/\s+(?=<span class="gqlv">)/, ' ') : q.prompt
-  const say = qz.say
   const last = qz.i === qz.list.length - 1
   const willAgain = !qz.again && !NO_AGAIN.includes(state.quizMode) && (qz.missed.length > 0)
   // 알림 칸: 맞혔을 때·틀렸을 때 설명 중 긴 쪽 크기로 자리를 미리 잡아 둔다.
@@ -1828,19 +1825,26 @@ function quizView() {
   // 맞혔지만 자신 없었을 때: 누르면 내일 쪽지 시험에 나온다 (다시 누르면 취소)
   const canUnsure = !qz.again && !NO_AGAIN.includes(state.quizMode)
   const unsureHTML = real => !canUnsure ? '' : `<button class="unsure${real && qz.unsure ? ' on' : ''}" data-act="unsure" ${real ? `aria-pressed="${!!qz.unsure}"` : 'tabindex="-1"'}>${real && qz.unsure ? '내일 쪽지 시험에 넣었어요' : '긴가민가했어요'}</button>`
-  const sureNote = '바로 고른 답이라 더 눈여겨봐요 · 이따 한 번 더 나와요'
   const missKind = answered && !ok ? errKind(q, qz.picked) : null, smallMiss = answered && !ok && kindSmall(q, qz.picked)
   const kindCat = missKind ? CATS.find(c => c.id === missKind) : null, kindNow = kindCat && catOpen(kindCat) ? kindCat : null
-  const badNote0 = real => qz.again ? '내일 쪽지 시험에서 또 만나요' : NO_AGAIN.includes(state.quizMode) ? '내일 쪽지 시험에 다시 나와요' : !real || qz.sureWrong ? sureNote : '이따 한 번 더, 내일 쪽지 시험에도 나와요'
-  const badNote = real => real && kindNow && !qz.again && !qz.sureWrong && !NO_AGAIN.includes(state.quizMode) ? `${kindNow.name} 「나도 여기서 헷갈렸어」` : badNote0(real)
+  const reviewNote = state.quizMode === 'place' ? '쪽지 시험에 나올 문제는 편입 결과에서 확인해요.'
+    : qz.again || state.quizMode === 'mock' ? '내일 쪽지 시험에 나와요.' : '다시 풀기와 내일 쪽지 시험에 나와요.'
+  const badNote = real => real && kindNow && !qz.again && !qz.sureWrong && !NO_AGAIN.includes(state.quizMode) ? `${kindNow.name} 「나도 여기서 헷갈렸어」` : reviewNote
   const whys = q.choices.map(c => c.why || ''), longWhy = whys.reduce((x, y) => y.length > x.length ? y : x, '')
   const anyNu = q.choices.some(c => c.nu)
   const wrongOf = i => q.choices[i].nu ? whys[i] + (q.choices[i].nu === 3 ? q.wrong : q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
   const wrongText = (real, i) => real && answered ? wrongOf(qz.picked) : i !== undefined ? wrongOf(i) : longWhy && !anyNu ? `${longWhy}<br>${q.wrong}` : q.wrong
+  const feedbackTitle = (good, real) => {
+    if (good) return real && qz.sureFixed ? '전에 틀린 문제를 맞혔어요' : '정답이에요'
+    const choice = real ? q.choices[qz.picked] : null
+    if (choice?.nu === 3 && !smallMiss) return '다른 낱말의 읽기예요'
+    if (choice?.nu === 1) return '말은 되지만 뜻이 달라요'
+    return real && smallMiss ? '읽기가 조금 달라요' : '정답을 확인해요'
+  }
   const fb = (good, real, gi) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${good ? (real && qz.sureFixed ? '잘못 알던 답을 고쳤어요' : '정답이에요') : (real && q.choices[qz.picked] && q.choices[qz.picked].nu === 3 && !smallMiss ? '다른 낱말의 읽기예요' : real && q.choices[qz.picked] && q.choices[qz.picked].nu === 1 ? '말은 되지만 뜻이 달라요' : real && qz.sureWrong ? '잘못 알고 있었어요' : real && smallMiss ? '미묘해요' : '아쉬워요')}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${feedbackTitle(good, real)}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -2030,7 +2034,6 @@ function pickAgain(qz, q, i, x, y) {
   const ok = q.choices[i].ok
   qz.sureWrong = qz.sureFixed = qz.justMastered = false
   if (ok) { qz.againRight++; recordTextbookAnswer(qz, q.key, todayStr()); if (qz.bookUndo) saveProgress() }
-  qz.say = ok ? '이번에는 맞혔어요' : pickOne(ENCOURAGE)
   render()
   SFX[ok ? 'correct' : 'incorrect']()
   showFeedback()
@@ -2161,10 +2164,8 @@ function pick(i) {
   if (ok) {
     qz.right++
     qz.combo++; qz.best = Math.max(qz.best, qz.combo); qz.comboPop = qz.combo >= 2
-    qz.say = pickOne(CHEERS)
   } else {
     qz.combo = 0; qz.comboPop = false
-    qz.say = pickOne(ENCOURAGE)
     qz.missed.push(q)
     { const k = errKind(q, i); if (k) (qz.kinds || (qz.kinds = {}))[k] = (qz.kinds[k] || 0) + 1 }
   }

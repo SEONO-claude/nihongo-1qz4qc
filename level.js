@@ -109,7 +109,7 @@ function kindNear(a, b) {
   if (small(clear(a), clear(b)) || small(clear(b), clear(a))) return 'mikan'
   return clear(short(a)) === clear(short(b)) ? 'kuro' : null
 }
-// 소리가 조금만 다른 오답이면 「미묘해요」 (숫자·날짜도)
+// 소리가 조금만 다른 오답인지 확인한다 (숫자·날짜도 포함)
 function kindSmall(q, i) {
   const c = q.choices && q.choices[i], okC = q.choices && q.choices.find(x => x.ok)
   if (!c || !okC || c.ok || /^(t[wmb]|fk|hg|g[abcfjo]|om|m|nw):/.test(q.key || '')) return false
