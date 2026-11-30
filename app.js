@@ -788,8 +788,8 @@ function homeView() {
   const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
   const suggestPlacement = fresh && !bookStarted
-  const main = suggestPlacement ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button>`
-  const second = suggestPlacement ? `<button class="btn" data-act="questContinue">${bookButton || '1학년부터'}</button>` : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
+  const main = suggestPlacement ? '<button class="btn pri" data-act="startPlace" aria-describedby="first-study-guide">수준 테스트 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button>`
+  const second = !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
   return `
@@ -799,12 +799,14 @@ function homeView() {
       <div class="board">
         <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
-        <p>${suggestPlacement ? '편입 시험 12문제로 들어갈 학년을 정해요' : bookLine || lead}</p>
+        <p>${suggestPlacement ? '편입 시험 12문제로 시작할 학기를 정해요' : bookLine || lead}</p>
       </div>
       <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
       <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
     </div>
-    <div class="desk"><div class="hero-actions">${main}${second}</div></div>
+    <div class="desk"><div class="hero-actions${suggestPlacement ? ' first-study-actions' : ''}">${main}${suggestPlacement ? '' : second}</div>
+    ${suggestPlacement ? `<p class="first-study-guide" id="first-study-guide">처음에는 이 테스트부터 시작하세요.<br>결과에서 「이 학기로 편입하기」를 누르세요.</p>
+    <button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>` : ''}</div>
   </section>
   ${away >= 3 ? `<div class="panel backcard"><div class="eyebrow">복학 환영</div>
     <b>다시 만나서 반가워요</b><p>앞 학기 문제로 5문제만 가볍게 풀어 봐요</p>

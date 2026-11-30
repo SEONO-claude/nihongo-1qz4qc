@@ -308,6 +308,14 @@ main[data-view="home"] { padding-top: 0; }
 .desk .hero-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin: 0; }
 .desk .btn, main .desk .btn { min-height: 54px; font-size: 19px; }
 .desk .btn:not(.pri), main .desk .btn:not(.pri) { background: var(--hat); border-color: var(--hat-d); color: var(--hat-ink); }
+.desk:has(.first-study-actions) { padding-top: 8px; }
+.desk .first-study-actions { grid-template-columns: 1fr; }
+main .desk .first-study-actions .btn { min-height: 46px; }
+.first-study-guide { margin: 4px 0 0; color: var(--ink); font-size: 13px; line-height: 1.4; word-break: keep-all; }
+.first-study-skip {
+  min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink);
+  font: 500 14px/1.4 var(--sans); text-decoration: underline; cursor: pointer;
+}
 
 /* 홈: 책상 위 종이들. 종이마다 실제 모양이 다르다 */
 main[data-view="home"] .panel { margin-bottom: 26px; }

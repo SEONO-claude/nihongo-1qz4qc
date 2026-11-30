@@ -623,7 +623,8 @@ html.opening, html.opening body { overflow: hidden; }
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1;
-  animation: opWrite linear both;
+  opacity: 0;
+  animation: opWrite linear forwards;
 }
 .op-tag {
   left: 6.25%;
@@ -680,12 +681,16 @@ html.opening, html.opening body { overflow: hidden; }
 }
 .op-tray .op-quiet { background: #855328; color: #fffaf0; }
 .op-tray button:focus-visible { outline: 2px solid #2d2620; outline-offset: 3px; }
-@keyframes opWrite { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes opWrite {
+  from { opacity: 1; stroke-dashoffset: 1; }
+  to { opacity: 1; stroke-dashoffset: 0; }
+}
 @keyframes opFade { from { opacity: 0; } }
 @keyframes opRise { from { transform: translateY(40px); opacity: 0; } }
 @keyframes opWipe { to { clip-path: inset(0 0 0 100%); } }
 @media (prefers-reduced-motion: reduce) {
   #opening *, #opening.out { animation: none !important; }
+  #opening mask path { opacity: 1; }
 }
 
 /* ───── 소리 설정 창 ───── */
