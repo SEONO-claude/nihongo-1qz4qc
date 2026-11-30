@@ -6,13 +6,13 @@ function loadProgress() {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') } }
   catch { return { ...EMPTY } }
 }
-function todayStr(offset = 0) {
-  const d = new Date(); d.setDate(d.getDate() + offset)
+function todayStr(offset = 0, at = Date.now()) {
+  const d = new Date(at); d.setDate(d.getDate() + offset)
   return d.toLocaleDateString('sv-SE')   // 내 기기 날짜, "2026-11-12" 모양
 }
 // 오늘 공부 도장: 카드를 보거나 문제를 풀었을 때만
-function markStudy() {
-  progress.lastStudy = todayStr()
+function markStudy(date = todayStr()) {
+  progress.lastStudy = date
   if (!progress.studyDays.includes(progress.lastStudy)) {
     progress.studyDays = [...progress.studyDays, progress.lastStudy].slice(-90)
     state.stampedNow = true
@@ -30,17 +30,20 @@ if (!progress.termsMig) {
 }
 
 // 오늘 한 공부 (날짜가 바뀌면 0부터)
-function todayStats() {
-  if (progress.today.date !== todayStr()) progress.today = { date: todayStr(), cards: 0, quizzes: 0, xp: 0 }
+function todayStats(date = todayStr()) {
+  if (progress.today.date !== date) progress.today = { date, cards: 0, quizzes: 0, xp: 0 }
   for (const k of ['xp', 'correct', 'scenes', 'reviews', 'stages', 'grammar', 'solved']) if (progress.today[k] === undefined) progress.today[k] = 0
   return progress.today
 }
 function bumpToday(key) { todayStats()[key]++; saveProgress() }
 
 // 경험치(XP): 카드 1, 정답 10, 퀴즈 끝내기 20
-function addXP(n) {
-  todayStats().xp += n
+function creditXP(n, stats = todayStats()) {
+  stats.xp += n
   progress.xp = (progress.xp || 0) + n
+}
+function addXP(n) {
+  creditXP(n)
   saveProgress()
   updateTop()
 }
@@ -488,6 +491,9 @@ function quizBusy() {
   return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
 const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori']
+function confirmQuizExit() {
+  return confirm(`여기서 그만둘까요?\n${state.quizMode === 'place' ? '편입 시험은 끝까지 풀어야 기록돼요' : '지금까지 푼 문제는 기록돼요'}`)
+}
 // 자습실에서 여는 수업: 돌아갈 곳을 기록에 적어 둔다
 function enterSub() {
   const h = history.state, again = h && h.sub
@@ -504,7 +510,7 @@ function openPane() {
 }
 const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
-  if (view !== state.view && quizBusy() && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
+  if (view !== state.view && quizBusy() && !confirmQuizExit()) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
   if (!fromHistory && view !== state.view) history[history.state && (history.state.sub || history.state.pane || history.state.free) ? 'replaceState' : 'pushState']({ v: view }, '')
   if (view !== state.view) state.grammarOpen = null
   state.view = view
@@ -532,7 +538,7 @@ window.addEventListener('popstate', e => {
   if (s.v === 'sori' && state.view === 'quiz' && ['sound', 'friend', 'hansori'].includes(state.quizMode)) state.soriTab = state.quizMode === 'hansori' && state.hsId === 'all' ? state.soriTab : 'learn'
   if (state.view === 'talk' && state.talkScene && s.v === 'talk' && !s.scene) { state.talkScene = null; render(); return }
   if (s.v === 'quiz' && state.view === 'quiz' && SPECIAL.includes(state.quizMode)) {
-    if (quizBusy() && !confirm('여기서 그만둘까요?\n지금까지 푼 문제는 기록돼요')) { history.pushState(state.subAt || { v: 'quiz' }, ''); return }
+    if (quizBusy() && !confirmQuizExit()) { history.pushState(state.subAt || { v: 'quiz' }, ''); return }
     state.quizMode = 'verb'; state.quizTab = 'quest'; render(); return
   }
   if (s.v === 'quiz' && !s.free && state.view === 'quiz' && state.quizTab === 'free') {
@@ -640,6 +646,8 @@ function bar(label, done, total) {
     <div class="bar"><i style="width:${done / total * 100}%"></i></div></div>`
 }
 
+function lessonButtonText(stage) { return stage.boss ? '졸업 시험 보기' : '수업 계속' }
+
 // ───── 홈 (진도) ─────
 function homeView() {
   const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
@@ -659,14 +667,14 @@ function homeView() {
     <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
     <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
       <div><b>${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기</b><small>${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과</small></div>
-      <button class="btn pri" data-act="questContinue">시험 보기</button></div>
+      <button class="btn pri" data-act="questContinue">${lessonButtonText(nextSt)}</button></div>
     ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
   </div>`
 
   const away = daysAway(), dueN = dueKeys().length
   const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
-  const main = fresh ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : '<button class="btn pri" data-act="questContinue">수업 계속</button>'
+  const main = fresh ? '<button class="btn pri" data-act="startPlace">편입 시험으로 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${lessonButtonText(nextSt)}</button>`
   const second = fresh ? '<button class="btn" data-act="questContinue">1학년부터</button>' : !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
@@ -677,7 +685,7 @@ function homeView() {
       <div class="board">
         <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
-        <p>${!progress.placed && clearedCount() < 3 ? '편입 시험 12문제로 들어갈 학년을 정해요' : lead}</p>
+        <p>${fresh ? '편입 시험 12문제로 들어갈 학년을 정해요' : lead}</p>
       </div>
       <div class="mates" aria-hidden="true">${classmates(2).map(c => `<img src="${catFace(c, 'mascot')}" alt="" width="320" height="320">`).join('')}</div>
       <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
@@ -699,7 +707,7 @@ function homeView() {
     <button class="hd hdlink" data-go="me">나의 기록<span>전체 보기 ›</span></button>
     ${bar('다 익힌 문법 ★', masterCount('g:'), GRAMMAR.length)}
     ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
-    ${bar('회화 장면 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
+    ${bar('회화 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
     ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
   </div>
   </div>
@@ -734,17 +742,17 @@ function meView() {
     ${bar('다 익힌 문법 ★', masterCount('g:'), GRAMMAR.length)}
     ${bar('다 익힌 한자 ★', masterCount('k:'), Object.keys(KANJI).length)}
     ${bar('본 한자', allK, Object.keys(KANJI).length)}
-    ${bar('본 JLPT 문법', progress.seenGrammar.filter(id => GRAMMAR.some(g => g.id === id)).length, GRAMMAR.length)}
+    ${bar('본 문법', progress.seenGrammar.filter(id => GRAMMAR.some(g => g.id === id)).length, GRAMMAR.length)}
     ${bar('동사 카드', seenCount('verb'), WORDS.length)}
     ${bar('형용사 카드', seenCount('adj'), ADJECTIVES.length)}
     ${bar('명사 카드', seenCount('noun'), NOUNS.length)}
     ${bar('의성어 도감', seenCount('ono'), ONO_CARDS.length || 150)}
-    ${bar('회화 장면 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
+    ${bar('회화 도장', Object.keys(progress.talkStamps).length, typeof TALK === 'undefined' ? 20 : TALK.length)}
     ${bar('맞힌 한자 문제', progress.learnedKanji.length, kanjiQ)}
     ${bar('맞힌 문법 문제', progress.learnedGrammar.length, GRAMMAR.reduce((n, g) => n + grammarKeys(g).length, 0))}
     ${bar('고양이 친구', CATS.filter(catOpen).length, CATS.length)}
     ${bar('상장', progress.badges.length, BADGES.length)}
-    <div class="row"><div class="label">다시 볼 문제<span class="num${wrong ? ' key' : ''}">${wrong}개</span></div></div>
+    <div class="row"><div class="label">쪽지 시험에 나올 문제<span class="num${wrong ? ' key' : ''}">${wrong}개</span></div></div>
   </div>
   <div class="panel melist">
     <div class="hd">설정</div>
@@ -839,20 +847,25 @@ function highView() {
     <div class="hint">단어를 누르면 읽는 법과 쓰인 한자가 나와요 · 본 단어에는 빨간 점</div></div>`
 }
 
-function kanjiBanner(title) {
+function kanjiBanner(title, grades = kanjiGrades().filter(g => g <= 9), showSeen = false) {
   const seg = wordSeg('kanji')
-  const openK = kanjiGrades().filter(g => g <= 9 && isOpen('kanji', g)).reduce((n, g) => n + kanjiList(g).length, 0)
+  const list = grades.flatMap(kanjiList)
+  const count = showSeen ? list.filter(c => progress.seenKanji.includes(c)).length
+    : grades.filter(g => isOpen('kanji', g)).reduce((n, g) => n + kanjiList(g).length, 0)
+  const ratio = `<span class="num">${count} / ${list.length}</span>`
   return `${seg}<section class="banner">
     <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
     ${mascot('think', 'bcat')}
-    <div class="banner-text"><h1>${title}</h1><p>열린 한자 <span class="num">${openK} / ${Object.keys(KANJI).length}</span>자</p></div>
+    <div class="banner-text"><h1>${title}</h1><p>${showSeen ? `${ratio}자를 봤어요` : `열린 한자 ${ratio}자`}</p></div>
   </section>`
 }
 
 function kanjiView() {
   if (state.grade >= 10) return highView()
-  if (!isOpen('kanji', state.grade)) return kanjiBanner(state.grade >= 7 ? '중학 상용 한자' : '초등 필수 한자') + `<div class="tabs">${gradeTabs()}</div>` + lockedPanel(kanjiPackLabel(state.grade), unlockHint('kanji', state.grade))
-  const grades = kanjiGrades()
+  const middle = state.grade >= 7
+  const grades = kanjiGrades().filter(g => middle ? g >= 7 && g <= 9 : g <= 6)
+  const title = middle ? '중학 상용 한자' : '초등 필수 한자'
+  if (!isOpen('kanji', state.grade)) return kanjiBanner(title, grades) + `<div class="tabs">${gradeTabs()}</div>` + lockedPanel(kanjiPackLabel(state.grade), unlockHint('kanji', state.grade))
   const list = kanjiList(state.grade)
   const seen = list.filter(c => progress.seenKanji.includes(c)).length
   const tabs = gradeTabs()
@@ -861,13 +874,7 @@ function kanjiView() {
     const cls = ['masu', 'kcell', progress.seenKanji.includes(c) ? 'seen' : '', state.kanji === c ? 'on' : ''].join(' ')
     return `<button class="${cls}" data-kanji="${c}" lang="ja" title="${KANJI[c].meaning}">${c}</button>`
   }).join('')
-  const seenAll = progress.seenKanji.filter(c => KANJI[c]).length
-  return `${wordSeg('kanji')}
-  <section class="banner">
-    <img src="${IMAGES.kanji}" alt="벚꽃 핀 학교 가는 길, 돌담 위의 빨간 책가방" width="1680" height="720">
-    ${mascot('think', 'bcat')}
-    <div class="banner-text"><h1>${state.grade >= 7 ? "중학 상용 한자" : "초등 필수 한자"}</h1><p><span class="num">${seenAll} / ${Object.keys(KANJI).length}</span>자를 봤어요</p></div>
-  </section>
+  return `${kanjiBanner(title, grades, true)}
   <div class="panel melist"><button class="merow" data-go="sori"><span><b>발음 공식</b><small>화 <span lang="ja">か</span> · 등 <span lang="ja">とう</span> · 아는 한자음으로 일본 소리 짐작하기</small></span><i aria-hidden="true">›</i></button></div>
   <div class="tabs">${tabs}</div>
   <div class="subbar"><p class="sub">${sub}</p><button class="btn" data-act="kanjiQuiz">${gradeName(state.grade)} 한자 문제</button></div>
@@ -1048,7 +1055,7 @@ function conjAllView() {
   const lvOK = w => isOpen('verb', verbLevel(w)) && (!state.conjLevel || state.conjLevel === 'all' || verbLevel(w) === state.conjLevel)
   const counts = [0, 1, 2, 3].map(g => WORDS.filter(w => lvOK(w) && (!g || w.group === g)).length)
   const levels = ['all', ...Object.keys(VERB_LEVELS)].map(l => { const open = l === 'all' || isOpen('verb', l)
-    return `<button class="${(state.conjLevel || 'all') === l ? 'on' : ''}${open ? '' : ' locked'}" data-act="conjLevel" data-level="${l}" ${open ? '' : `disabled title="${unlockHint('verb', l)}"`}>${open ? '' : LOCK}${l === 'all' ? '열린 동사 전체' : VERB_LEVELS[l]}<span class="num">${l === 'all' ? WORDS.filter(w => isOpen('verb', verbLevel(w))).length : WORDS.filter(w => verbLevel(w) === l).length}</span></button>` }).join('')
+    return `<button class="${(state.conjLevel || 'all') === l ? 'on' : ''}${open ? '' : ' locked'}" data-act="conjLevel" data-level="${l}" ${open ? '' : 'aria-disabled="true"'}>${open ? '' : LOCK}${l === 'all' ? '열린 동사 전체' : VERB_LEVELS[l]}<span class="num">${l === 'all' ? WORDS.filter(w => isOpen('verb', verbLevel(w))).length : WORDS.filter(w => verbLevel(w) === l).length}</span></button>` }).join('')
   const filters = levels + '<span class="fsep"></span>' + [0, 1, 2, 3].map(g => `<button class="${state.conjGroup === g ? 'on' : ''}" data-act="conjGroup" data-group="${g}">${g ? `${g}그룹` : '모든 그룹'}<span class="num">${counts[g]}</span></button>`).join('')
   const form = (w, f) => `<td data-label="${FORM_LABEL[f]}"><span lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></span></td>`
   const rows = WORDS.map((w, i) => ({ w, i })).filter(({ w }) => lvOK(w) && (!state.conjGroup || w.group === state.conjGroup))
@@ -1056,7 +1063,7 @@ function conjAllView() {
       <th scope="row"><span lang="ja">${rubyHTML(w.ruby)}</span><small>${w.meaning}${w.note ? ' · 예외' : ''}</small></th>
       ${FORMS.map(f => form(w, f)).join('')}</tr>`).join('')
   return `
-  <div class="filters">${filters}</div>
+  <div class="filters">${filters}</div><p class="locknote unlock-note" role="status"></p>
   <div class="panel">
     <div class="tablewrap">
       <table class="alltable">
@@ -1105,7 +1112,7 @@ function conjOneView() {
   </div>`
 }
 
-// ───── JLPT 문법 ─────
+// ───── 문법 ─────
 // {漢字|かんじ} → 후리가나
 function furi(s) {
   return s.replace(/\{([^{}|]+)\|([^{}|]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>')
@@ -1119,7 +1126,7 @@ function grammarView() {
     const n = l === 'saved' ? saved.length : GRAMMAR.filter(g => g.level === l).length
     return `<button class="${lv === l ? 'on' : ''}" data-act="grammarLevel" data-level="${l}">${l === 'saved' ? '★ 저장' : l}<span class="num">${n}</span></button>`
   }).join('')
-  const ghero = `<div class="ghero">${mascot('think')}<div><h1>JLPT 문법</h1><p>주제별로 묶어 보고, 헷갈리는 짝까지 한 번에 · 어려운 건 ☆로 모아 두기</p></div></div>`
+  const ghero = `<div class="ghero">${mascot('think')}<div><h1>문법</h1><p>주제별로 묶어 보고, 헷갈리는 짝까지 한 번에 · 어려운 건 ☆로 모아 두기</p></div></div>`
   const quizOpen = lv === 'saved' || isOpen('grammar', lv)
   const list = lv === 'saved' ? GRAMMAR.filter(g => saved.includes(g.id)) : GRAMMAR.filter(g => g.level === lv)
   const seen = list.filter(g => progress.seenGrammar.includes(g.id)).length
@@ -1248,13 +1255,13 @@ function applyPlacement(qz) {
   }
   qz.missed = qz.missed.filter(q => !over.includes(q))
   progress.placed = true
-  if (reached < 0) { saveProgress(); return { label: '초등학교 1학년 1학기', skipped: 0 } }
+  if (reached < 0) { saveProgress(); return { label: '초등학교 1학년 1학기', skipped: 0, excluded: over.length } }
   const t = PLACE_TIERS[reached], idx = stageIndex(t.to)
   let skipped = 0
   for (let i = 0; i < idx; i++) if (!stageCleared(STAGES[i].id)) { progress.stages[STAGES[i].id] = 1; skipped++ }
   for (const sc of SCHOOLS) if (stageCleared(sc.stages[sc.stages.length - 1].id) && !progress.graduated.includes(sc.id)) progress.graduated.push(sc.id)
   checkBadges(); saveProgress()
-  return { label: t.label, skipped }
+  return { label: t.label, skipped, excluded: over.length }
 }
 // 편입한 날: 처음 공부한 날 (기록이 없으면 앱을 처음 연 날)
 function enrolledText() {
@@ -1265,9 +1272,20 @@ function enrolledText() {
 function gradPhotoHTML() {
   return `<figure class="gradphoto"><div class="gp-scene"><img class="gp-bg" src="${IMAGES.kanji}" alt="">${CATS.map((c, i) => `<img class="gp-cat" style="--i:${i}" src="${uniFace(c.id, 'high', i % 3 === 1 ? 'cheer' : i % 3 === 2 ? 'party' : 'mascot')}" alt="${c.name}">`).join('')}</div><figcaption>미묘학교 졸업 사진</figcaption></figure>`
 }
+function wrongReviewRows(missed) {
+  const seen = new Set(), text = document.createElement('div')
+  return missed.map(q => {
+    text.innerHTML = q.review || ''
+    const label = text.textContent.replace(/\s+/g, ' ').trim()
+    if (!label || seen.has(label)) return ''
+    seen.add(label)
+    return `<div class="row wrongrow">${q.review}</div>`
+  }).join('')
+}
 function placeDoneView(qz) {
   const p = qz.place, [school, ...rest] = p.label.split(' ')
-  const list = qz.missed.length ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${qz.missed.map(q => `<div class="row wrongrow">${q.review}</div>`).join('')}` : ''
+  const list = qz.missed.length || p.excluded ? `<div class="row">내일 쪽지 시험에는 편입할 학기까지의 ${qz.missed.length}문제가 나와요</div>${wrongReviewRows(qz.missed)}` : ''
+  const excluded = p.excluded ? `<div class="row">윗학기에서 틀린 ${p.excluded}문제는 그 학년에서 배워요</div>` : ''
   return `<div class="panel">
     <div class="placedone">${mascot('cheer')}
       <small>${qz.list.length}문제 중 ${qz.right}개 정답 · 편입할 학기</small>
@@ -1276,7 +1294,7 @@ function placeDoneView(qz) {
       <button class="btn pri" data-act="questContinue">이 학기로 편입하기</button>
       <button class="btn" data-go="home">홈으로</button>
     </div>
-    ${rewardsHTML(qz)}${list}
+    ${rewardsHTML(qz)}${list}${excluded}
   </div>`
 }
 
@@ -1291,20 +1309,29 @@ const MISSIONS = [
   { id: 'scene1', label: '회화 장면 하나 열어 보기', need: 1, get: t => t.scenes || 0 },
   { id: 'grammar3', label: '문법 3개 펼쳐 보기', need: 3, get: t => t.grammar },
   { id: 'stage1', label: '한 학기 통과하기', need: 1, get: t => t.stages },
-  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews, when: () => Object.keys(progress.review || {}).length > 0 },
+  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews || Number(dueKeys().length === 0), when: () => dueKeys().length > 0 },
 ]
-// 날짜로 정해지는 오늘의 미션 3개 (쉬운 것 하나 + 나머지 둘)
-function todayMissions() {
-  const d = todayStr(), seed = [...d].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100003, 7)
+// 처음 뽑은 오늘의 숙제를 저장해 복습 문제가 바뀌어도 그대로 보여 준다.
+function todayMissions(t = todayStats()) {
+  const saved = Array.isArray(t.missions) ? [...new Set(t.missions)].map(id => MISSIONS.find(m => m.id === id)).filter(Boolean).slice(0, 3) : []
+  if (saved.length === 3) return saved
+  const seed = [...t.date].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100003, 7)
   const pool = MISSIONS.filter(m => !m.when || m.when())
   const easy = pool.filter(m => ['cards10', 'quiz1'].includes(m.id)), rest = pool.filter(m => !['cards10', 'quiz1'].includes(m.id))
-  const out = [easy[seed % easy.length]]
+  const out = saved.length ? saved : [easy[seed % easy.length]]
+  const family = m => m.id.replace(/\d+/, '')
   let k = seed
-  while (out.length < 3 && rest.length) { k = (k * 1103 + 12345) % 100003; const m = rest.splice(k % rest.length, 1)[0]; if (!out.some(x => x.id.replace(/\d+/, '') === m.id.replace(/\d+/, ''))) out.push(m) }
+  while (out.length < 3 && rest.length) {
+    k = (k * 1103 + 12345) % 100003
+    const m = rest.splice(k % rest.length, 1)[0]
+    if (!out.some(x => family(x) === family(m))) out.push(m)
+  }
+  t.missions = out.map(m => m.id)
+  saveProgress()
   return out
 }
 function missionsHTML(t) {
-  const ms = todayMissions(), done = ms.filter(m => m.get(t) >= m.need).length
+  const ms = todayMissions(t), done = ms.filter(m => m.get(t) >= m.need).length
   const rows = ms.map(m => {
     const count = m.get(t)
     if (count >= m.need) return `<div class="goal"><span>${m.label}</span>
@@ -1347,9 +1374,9 @@ function reviewCardHTML() {
 const PASS_LINE = { N5: 80, N4: 90, N3: 95, N2: 90, N1: 100 }
 function mockCardHTML() {
   const btns = LEVELS.slice().reverse().map(l => { const open = isOpen('grammar', l), best = (progress.mock || {})[l]
-    return `<button class="mockbtn${open ? '' : ' locked'}${best >= PASS_LINE[l] ? ' passed' : ''}" data-act="startMock" data-level="${l}" ${open ? '' : 'disabled'}>${open ? '' : LOCK}<b>${l}</b><small>${best != null ? best + '점' : open ? '보기' : '잠김'}</small></button>` }).join('')
-  return `<div class="panel challenge"><div class="eyebrow">JLPT 실력 체크 <span class="num">· 문자·문법 30문제</span></div>
-    <div class="mockbtns">${btns}</div><p class="chnote">문자·문법만 점검해요(독해·청해 없음) · 합격선 수준이면 合 도장</p></div>`
+    return `<button class="mockbtn${open ? '' : ' locked'}${best >= PASS_LINE[l] ? ' passed' : ''}" data-act="startMock" data-level="${l}" ${open ? '' : 'aria-disabled="true"'}>${open ? '' : LOCK}<b>${l}</b><small>${best != null ? best + '점' : open ? '보기' : '잠김'}</small></button>` }).join('')
+  return `<div class="panel challenge"><div class="eyebrow">실력 체크 <span class="num">· 문자·문법 30문제</span></div>
+    <div class="mockbtns">${btns}</div><p class="locknote unlock-note" role="status"></p><p class="chnote">문자·문법만 점검해요(독해·청해 없음) · 합격선 수준이면 合 도장</p></div>`
 }
 // 모의고사 점수: 180점으로 환산, 합격선과 영역 최저점(3분의 1) 모두 넘으면 합격 예상
 function mockScore(qz) {
@@ -1434,7 +1461,7 @@ async function showReportCard(schoolId) {
   })
 }
 
-// ───── 실생활 회화 ─────
+// ───── 회화 ─────
 function talkLineOf(key) { const [, sid, i] = key.split(':'); const s = talkScene(sid); return s && s.lines[Number(i)] }
 // 문장 하나라도 퀴즈에서 맞히면 '익힘'
 function talkLearned(sid, i) { return ['tw', 'tm', 'tb'].some(t => progress.learnedTalk.includes(`${t}:${sid}:${i}`)) }
@@ -1443,7 +1470,7 @@ function talkSeenCount(s) { return s.lines.filter((_, i) => talkLearned(s.id, i)
 function talkView() {
   const scenes = typeof TALK === 'undefined' ? [] : TALK
   const stamps = Object.keys(progress.talkStamps).length
-  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>실생활 회화</h1><p>여행과 생활에서 바로 쓰는 문장<br>장면 시험을 통과하면 도장을 찍어요</p></div></div>`
+  const head = `<div class="ghero thero">${mascot('mascot')}<div><h1>회화</h1><p>여행과 생활에서 바로 쓰는 문장<br>장면 시험을 통과하면 도장을 찍어요</p></div></div>`
   if (!state.talkScene || !talkScene(state.talkScene)) {
     const board = scenes.map(s => `<span class="tcell${progress.talkStamps[s.id] ? ' on' : ''}" title="${s.name}"><span class="tstamp" lang="ja">${s.mark}</span></span>`).join('')
     const cards = scenes.map(s => {
@@ -1454,7 +1481,7 @@ function talkView() {
         ${st ? '<span class="tdone" lang="ja">済</span>' : `<span class="num tcount">${seen}/${s.lines.length}</span>`}</button>`
     }).join('')
     return `${head}
-    <div class="panel tboard"><div class="eyebrow">장면 도장판 <span class="num">· ${stamps} / ${scenes.length}</span></div><div class="tgrid">${board}</div>
+    <div class="panel tboard"><div class="eyebrow">회화 도장판 <span class="num">· ${stamps} / ${scenes.length}</span></div><div class="tgrid">${board}</div>
       <div class="hint">장면마다 시험 10문제 중 8개 이상 맞히면 도장이 찍혀요</div></div>
     <div class="subbar"><p class="sub">장면 ${scenes.length}개 · 문장 ${scenes.reduce((n, s) => n + s.lines.length, 0)}개</p><button class="btn" data-act="talkQuiz">모든 장면 문제</button></div>
     <div class="tscenes">${cards}</div>`
@@ -1532,7 +1559,7 @@ function questView() {
   return `
   <div class="questhead">${mascot('cheer')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
     <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">상장 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
-  <div class="questbar"><button class="btn pri" data-act="questContinue">이어서 수업</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
+  <div class="questbar"><button class="btn pri" data-act="questContinue">${lessonButtonText(curSt)}</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
   ${schools}
   <section class="panel catbox">
     <div class="hd">고양이 친구들<span class="num">${CATS.filter(catOpen).length} / ${CATS.length}</span></div>
@@ -1560,7 +1587,7 @@ function stageDoneView() {
     </div>
     <div class="actions"><button class="btn" data-act="reportCard" data-school="${sc.id}">성적표 저장 · 공유</button></div>` : ''
   const list = qz.missed.length
-    ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${qz.missed.map(q => `<div class="row wrongrow">${q.review}</div>`).join('')}` : ''
+    ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>${wrongReviewRows(qz.missed)}` : ''
   const nextBtn = passed && next
     ? `<button class="btn pri" data-act="startStage" data-id="${next.id}">${qz.graduated ? `${schoolOf(next.school).name} 입학하기` : `다음 · ${next.name}`}</button>`
     : passed ? '' : `<button class="btn pri" data-act="startStage" data-id="${st.id}">다시 보기</button>`
@@ -1599,11 +1626,11 @@ const soundButtons = () => '<span class="sndbtns"><button class="soundbtn" data-
 function quizHeader() {
   if (['review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori'].includes(state.quizMode)) {
     const SL = state.quizMode === 'sound' ? soundById(state.soundId) : null
-    const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', 'JLPT', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
+    const H = { sound: ['pink', '받침 공식', SL ? SL.name : `받침 공식 ${SOUND.length}개`, { pre: '먼저 풀어 보기', learn: '배우기', run: '연습하기' }[state.soundPhase] || '고르기'], review: ['mint', '틀렸던 문제', '쪽지 시험', '1·3·7·30일'], mini: ['sky', state.miniBack ? '복학 환영' : '짧게 한 번', '2분 수업', '5문제'], mock: ['pink', '', `${state.mockLevel} 실력 체크`, '문자 · 문법 30문제'],
       hansori: ['leaf', '발음 공식', hsGroup(state.hsId) ? hsGroup(state.hsId).name : '모두 섞어', { learn: '배우기', run: '10문제' }[state.hsPhase] || ''], friend: ['sun', '우리말과 다른 뜻', '닮은 한자어', '10문제'], fix: ['sky', '헷갈리는 짝', '오늘의 교정', '빈칸 10문제'], place: ['sun', '미묘학교', '편입 시험', '12문제로 들어갈 학년 정하기'] }[state.quizMode]
     return `<div class="stagebar" style="--c:var(--${H[0]});--ct:var(--${H[0]}-t)">
       ${state.quizMode === 'hansori' ? `<button class="btn icon-only" data-act="hsList" aria-label="뒤로">${icon('left')}</button>` : state.quizMode === 'sound' ? `<button class="btn icon-only" data-act="${state.soundPhase === 'list' ? 'soundExit' : 'soundList'}" aria-label="뒤로">${icon('left')}</button>` : `<button class="btn icon-only" ${state.quizMode === 'friend' ? 'data-act="subExit"' : 'data-go="home"'} aria-label="${state.quizMode === 'friend' ? '발음 공식으로' : '홈으로'}">${icon('left')}</button>`}
-      <div class="stagename"><small>${H[1]} · ${H[3]}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
+      <div class="stagename"><small>${[H[1], H[3]].filter(Boolean).join(' · ')}</small><b>${H[2]}</b></div>${soundButtons()}</div>`
   }
   if (state.quizMode === 'stage') {
     const st = STAGES.find(s => s.id === state.stage), sc = schoolOf(st.school)
@@ -1616,9 +1643,9 @@ function quizHeader() {
   const back = `<button class="btn icon-only" data-act="quizTab" data-tab="quest" aria-label="뒤로">${icon('left')}</button>`
   // 한 줄로: [←][동사 | 한자 | 문법] + 동사는 수준, 한자는 학년, 문법은 급수 고르기
   const grades = state.quizMode === 'verb'
-    ? `<select class="gradesel" data-act="verbLevelSel" aria-label="동사 수준 고르기">${['all', 'elem', 'mid', 'high'].map(l => { const lock = l !== 'all' && !isOpen('verb', l); return `<option value="${l}" ${state.verbQuizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 동사 전체' : `${VERB_LEVELS[l]} 동사${lock ? ' (잠김)' : ''}`}</option>` }).join('')}</select>`
+    ? `<select class="gradesel" data-act="verbLevelSel" aria-label="동사 수준 고르기">${['all', 'elem', 'mid', 'high'].map(l => { const lock = l !== 'all' && !isOpen('verb', l); return `<option value="${l}" ${state.verbQuizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 동사 전체' : `${VERB_LEVELS[l]} 동사${lock ? ' · ' + unlockHint('verb', l, true) : ''}`}</option>` }).join('')}</select>`
     : state.quizMode === 'kanji'
-    ? `<select class="gradesel" data-act="quizGradeSel" aria-label="학년 고르기">${[0, ...kanjiGrades()].map(g => { const lock = g > 0 && !isOpen('kanji', g); return `<option value="${g}" ${state.quizGrade === g ? 'selected' : ''}${lock ? ' disabled' : ''}>${g ? (g <= 6 ? `초등 ${g}학년` : g <= 9 ? `중학 ${g - 6}묶음` : gradeLong(g)) + (lock ? ' (잠김)' : '') : '열린 한자 전체'}</option>` }).join('')}</select>`
+    ? `<select class="gradesel" data-act="quizGradeSel" aria-label="학년 고르기">${[0, ...kanjiGrades()].map(g => { const lock = g > 0 && !isOpen('kanji', g); return `<option value="${g}" ${state.quizGrade === g ? 'selected' : ''}${lock ? ' disabled' : ''}>${g ? (g <= 6 ? `초등 ${g}학년` : g <= 9 ? `중학 ${g - 6}묶음` : gradeLong(g)) + (lock ? ' · ' + unlockHint('kanji', g, true) : '') : '열린 한자 전체'}</option>` }).join('')}</select>`
     : state.quizMode === 'num'
     ? `<select class="gradesel" data-act="numQuizSel" aria-label="묶음 고르기"><option value="all">모든 숫자 읽기</option>${NUMBER_GROUPS.map(g => `<option value="${g.id}" ${state.numQuiz === g.id ? 'selected' : ''}>${g.name}</option>`).join('')}</select>`
     : state.quizMode === 'ono'
@@ -1626,7 +1653,7 @@ function quizHeader() {
     : state.quizMode === 'talk'
     ? `<select class="gradesel" data-act="talkQuizSel" aria-label="장면 고르기"><option value="all">모든 장면</option>${(typeof TALK === 'undefined' ? [] : TALK).map(s => `<option value="${s.id}" ${state.talkQuiz === s.id ? 'selected' : ''}>${s.name}${progress.talkStamps[s.id] ? ' · 도장' : ''}</option>`).join('')}</select>`
     : state.quizMode === 'grammar'
-    ? `<select class="gradesel" data-act="quizLevelSel" aria-label="급수 고르기">${[...LEVELS, 'all', 'saved'].map(l => { const lock = LEVELS.includes(l) && !isOpen('grammar', l); return `<option value="${l}" ${state.quizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 급수 전체' : l === 'saved' ? `★ 저장한 문법 (${progress.savedGrammar.length})` : l + (lock ? ' (잠김)' : '')}</option>` }).join('')}</select>`
+    ? `<select class="gradesel" data-act="quizLevelSel" aria-label="급수 고르기">${[...LEVELS, 'all', 'saved'].map(l => { const lock = LEVELS.includes(l) && !isOpen('grammar', l); return `<option value="${l}" ${state.quizLevel === l ? 'selected' : ''}${lock ? ' disabled' : ''}>${l === 'all' ? '열린 급수 전체' : l === 'saved' ? `★ 저장한 문법 (${progress.savedGrammar.length})` : l + (lock ? ' · ' + unlockHint('grammar', l, true) : '')}</option>` }).join('')}</select>`
     : ''
   return `<div class="quizbar">${back}<div class="tabs">${modes}</div>${grades}${soundButtons()}</div>`
 }
@@ -1745,7 +1772,7 @@ function quizDoneView() {
   const perfect = qz.right === total
   const list = qz.missed.length
     ? `<div class="row">틀린 문제 ${qz.missed.length}개는 내일 쪽지 시험에 다시 나와요</div>
-       ${qz.missed.map(q => `<div class="row wrongrow">${q.review}</div>`).join('')}`
+       ${wrongReviewRows(qz.missed)}`
     : ''
   return `
   <div class="panel">
@@ -1760,8 +1787,8 @@ function quizDoneView() {
       </div>
     </div>
     ${qz.mock ? mockResultHTML(qz.mock) : ''}
-    ${qz.newStamp ? `<div class="talkstampwin"><span class="tstamp big" lang="ja">${qz.newStamp.mark}</span><div><b>${qz.newStamp.name} 도장</b><small>장면 도장 ${Object.keys(progress.talkStamps).length} / ${TALK.length}</small></div></div>` : ''}
-    ${state.quizMode === 'talk' && state.talkQuiz !== 'all' && !qz.newStamp && !progress.talkStamps[state.talkQuiz] ? `<p class="locknote">10문제 중 8개 이상 맞히면 장면 도장을 받아요</p>` : ''}
+    ${qz.newStamp ? `<div class="talkstampwin"><span class="tstamp big" lang="ja">${qz.newStamp.mark}</span><div><b>${qz.newStamp.name} 도장</b><small>회화 도장 ${Object.keys(progress.talkStamps).length} / ${TALK.length}</small></div></div>` : ''}
+    ${state.quizMode === 'talk' && state.talkQuiz !== 'all' && !qz.newStamp && !progress.talkStamps[state.talkQuiz] ? `<p class="locknote">10문제 중 8개 이상 맞히면 회화 도장을 받아요</p>` : ''}
     ${grownHTML(qz)}
     ${againHTML(qz)}
     ${qz.fixedSure ? `<div class="surefixed"><b class="num">${qz.fixedSure}개</b><span>잘못 알던 답을 이번에 고쳤어요</span></div>` : ''}
@@ -1968,78 +1995,83 @@ function growthHTML(full) {
 function grownHTML(qz) { return qz.grown ? `<div class="surefixed"><b class="num">${qz.grown}개</b><span>전에 틀렸던 문제를 이번에 맞혔어요</span></div>` : '' }
 // 평소 속도: 문제 종류(한자 읽기, 빈칸…)마다 최근 30번의 시간을 기억해, 그 가운데 값보다 빠르면 망설임 없이 고른 것으로 본다
 function kindOf(key) { const p = String(key).split(':')[0]; return /^(r|m|hk|nm|nw|g[acfj]|t[wm]|o[mwf])$/.test(p) ? p : 'v' }
-function isFast(key, ms) {
-  const all = progress.paces || (progress.paces = {}), k = kindOf(key), a = all[k] || []
+function isFast(key, ms, record = progress) {
+  const all = record.paces || (record.paces = {}), k = kindOf(key), a = all[k] || []
   const mid = a.length >= 8 ? a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)] : 0
   if (ms < 60000) all[k] = [...a, Math.round(ms)].slice(-30)   // 오래 자리를 비운 것은 세지 않는다
   return ms < mid
 }
 
 function recentKeys() { return new Set(progress.recentQ || []) }
-function pick(i) {
-  const qz = state.quiz
-  if (qz.picked !== null) return
-  if (qz.again) {
-    const b = document.querySelector(`[data-pick="${i}"]`), [bx, by] = b ? centerOf(b) : [innerWidth / 2, innerHeight / 2]
-    qz.picked = i
-    return pickAgain(qz, qz.list[qz.i], i, bx, by)
-  }
-  if (qz.list[qz.i].quiet) return pickQuiet(qz, qz.list[qz.i], i)
-  todayStats().solved++
-  { const k = qz.list[qz.i].key; if (k) { const r = (progress.recentQ || []).filter(x => x !== k); r.push(k); progress.recentQ = r.slice(-400) } }
-  const btn = document.querySelector(`[data-pick="${i}"]`)
-  const [x, y] = btn ? centerOf(btn) : [innerWidth / 2, innerHeight / 2]
-  qz.picked = i
-  const q = qz.list[qz.i]
+function recordQuizAnswer(qz, q, ok, fast, at) {
+  const date = todayStr(0, at), stats = todayStats(date)
+  stats.solved++
+  if (q.key) { const r = (progress.recentQ || []).filter(x => x !== q.key); r.push(q.key); progress.recentQ = r.slice(-400) }
   const m = q.mode || state.quizMode
   const learned = m === 'kanji' ? 'learnedKanji' : m === 'grammar' ? 'learnedGrammar' : m === 'talk' ? 'learnedTalk' : m === 'ono' ? 'learnedOno' : 'learnedForms'
   const wrong = m === 'kanji' ? 'wrongKanji' : m === 'grammar' ? 'wrongGrammar' : m === 'talk' ? 'wrongTalk' : m === 'ono' ? 'wrongOno' : 'wrong'
-  const ok = q.choices[i].ok
-  markStudy()
+  markStudy(date)
   // 쪽지 시험: 틀리면 내일, 맞히면 3일 → 7일 → 30일 뒤, 네 번 맞히면 끝
   const rv = progress.review || (progress.review = {})
-  const fast = !q.order && isFast(q.key, Date.now() - (qz.qStart || Date.now()))
-  qz.sureWrong = !ok && fast
   qz.sureFixed = false
   const old = rv[q.key]
-  qz.unsure = false; qz.undo = null
-  if (!ok) rv[q.key] = { step: 0, due: todayStr(1), sure: fast || !!(old && old.sure) }
-  else if (old && old.due <= todayStr()) {
+  if (!ok) rv[q.key] = { step: 0, due: todayStr(1, at), sure: fast || !!(old && old.sure) }
+  else if (old && old.due <= date) {
     // 잘못 알던 답은 한 번 맞혀도 표시를 지우지 않고 네 번을 다 맞힐 때까지 지켜본다
     if (old.sure && !old.fixed) { qz.sureFixed = true; qz.fixedSure = (qz.fixedSure || 0) + 1; progress.fixedSure = (progress.fixedSure || 0) + 1 }
     const r = { ...old, step: old.step + 1, fixed: !!old.sure }
-    if (r.step >= REVIEW_GAPS.length) delete rv[q.key]; else rv[q.key] = { ...r, due: todayStr(REVIEW_GAPS[r.step]) }
+    if (r.step >= REVIEW_GAPS.length) delete rv[q.key]; else rv[q.key] = { ...r, due: todayStr(REVIEW_GAPS[r.step], at) }
   }
   // 고친 답: 틀렸던 문제를 다른 날 다시 맞히면 '이제 맞히는 문제'가 된다 (같은 날 다시 푼 것은 세지 않는다)
   const H = histOf()
-  if (!ok) { H[q.key] = { d: todayStr(), f: 0 }; const ks = Object.keys(H); if (ks.length > 1500) delete H[ks[0]] }
-  else if (H[q.key] && !H[q.key].f && H[q.key].d < todayStr()) { H[q.key] = { d: H[q.key].d, f: 1, on: todayStr() }; qz.grown = (qz.grown || 0) + 1 }
+  if (!ok) { H[q.key] = { d: date, f: 0 }; const ks = Object.keys(H); if (ks.length > 1500) delete H[ks[0]] }
+  else if (H[q.key] && !H[q.key].f && H[q.key].d < date) { H[q.key] = { d: H[q.key].d, f: 1, on: date }; qz.grown = (qz.grown || 0) + 1 }
   // 마스터 별: 같은 문법·한자·문장을 3번 연속 맞히면 금별
   const mi = masterItem(q.key), ms = progress.master || (progress.master = {})
   qz.justMastered = false
-  if (ok) { const before = ms[mi] || 0; ms[mi] = Math.min(3, before + 1); if (before < 3 && ms[mi] === 3) qz.justMastered = true; todayStats().correct++ }
+  if (ok) { const before = ms[mi] || 0; ms[mi] = Math.min(3, before + 1); if (before < 3 && ms[mi] === 3) qz.justMastered = true; stats.correct++ }
   else if ((ms[mi] || 0) < 3) ms[mi] = 0
+  if (ok) {
+    progress.bestCombo = Math.max(progress.bestCombo || 0, qz.best)
+    if (!progress[learned].includes(q.key)) progress[learned].push(q.key)
+    progress[wrong] = progress[wrong].filter(k => k !== q.key)
+  } else if (!progress[wrong].includes(q.key)) progress[wrong].push(q.key)
+  return stats
+}
+function pick(i) {
+  const qz = state.quiz, q = qz.list[qz.i]
+  if (qz.picked !== null || !q) return
+  if (qz.again) {
+    const b = document.querySelector(`[data-pick="${i}"]`), [bx, by] = b ? centerOf(b) : [innerWidth / 2, innerHeight / 2]
+    qz.picked = i
+    return pickAgain(qz, q, i, bx, by)
+  }
+  if (q.quiet) return pickQuiet(qz, q, i)
+  qz.picked = i
+  const placement = state.quizMode === 'place'
+  if (placement && !qz.paces) qz.paces = { ...progress.paces }
+  const ok = q.choices[i].ok, at = Date.now()
+  const fast = !q.order && isFast(q.key, at - (qz.qStart || at), placement ? qz : progress)
+  qz.sureWrong = !ok && fast
+  qz.sureFixed = false; qz.justMastered = false; qz.unsure = false; qz.undo = null
   if (ok) {
     qz.right++
     qz.combo++; qz.best = Math.max(qz.best, qz.combo); qz.comboPop = qz.combo >= 2
-    progress.bestCombo = Math.max(progress.bestCombo || 0, qz.combo)
     qz.say = pickOne(CHEERS)
-    if (!progress[learned].includes(q.key)) progress[learned].push(q.key)
-    progress[wrong] = progress[wrong].filter(k => k !== q.key)
   } else {
     qz.combo = 0; qz.comboPop = false
     qz.say = pickOne(ENCOURAGE)
     qz.missed.push(q)
     { const k = errKind(q, i); if (k) (qz.kinds || (qz.kinds = {}))[k] = (qz.kinds[k] || 0) + 1 }
-    if (!progress[wrong].includes(q.key)) progress[wrong].push(q.key)
   }
-  saveProgress()
+  const gain = ok ? (qz.combo >= 3 ? 15 : 10) : 0
+  if (placement) (qz.placeAnswers || (qz.placeAnswers = [])).push({ q, ok, fast, at, gain })
+  else { recordQuizAnswer(qz, q, ok, fast, at); saveProgress() }
   render()
   if (ok) {
-    const gain = qz.combo >= 3 ? 15 : 10
     qz.xp += gain
     ;(qz.combo === 3 ? SFX.combo : SFX.good)()
-    addXP(gain)
+    if (!placement) addXP(gain)
   } else {
     SFX.bad()
   }
@@ -2071,6 +2103,11 @@ function startStage(id) {
   if (state.view !== 'quiz' || !SPECIAL.includes(state.quizMode)) history.pushState({ v: 'quiz' }, '')
   state.stage = id; state.quizMode = 'stage'; state.view = 'quiz'; state.kanji = null
   newQuiz(); render(); window.scrollTo(0, 0)
+}
+
+function showUnlockHint(button, kind) {
+  button.parentElement.nextElementSibling.textContent = unlockHint(kind, button.dataset.level)
+  return true
 }
 
 const ACTIONS = {
@@ -2152,7 +2189,14 @@ const ACTIONS = {
       }
       if (state.quizMode === 'sound') saveSound(qz)
       if (state.quizMode === 'review') todayStats().reviews++
-      if (state.quizMode === 'place') qz.place = applyPlacement(qz)
+      if (state.quizMode === 'place') {
+        if (qz.paces) progress.paces = qz.paces
+        for (const { q, ok, fast, at, gain } of qz.placeAnswers || []) {
+          const stats = recordQuizAnswer(qz, q, ok, fast, at)
+          if (gain) creditXP(gain, stats)
+        }
+        qz.place = applyPlacement(qz)
+      }
       if (state.quizMode === 'mock') {
         const sc = mockScore(qz); qz.mock = sc
         if (!progress.mock[state.mockLevel] || sc.score > progress.mock[state.mockLevel]) progress.mock[state.mockLevel] = sc.score
@@ -2177,7 +2221,7 @@ const ACTIONS = {
   restartQuiz() { newQuiz() },
   unsure() {
     const qz = state.quiz, q = qz && qz.list[qz.i]
-    if (!q || qz.picked === null || qz.again) return true
+    if (!q || qz.picked === null || qz.again || NO_AGAIN.includes(state.quizMode)) return true
     const rv = progress.review || (progress.review = {})
     if (qz.unsure) { if (qz.undo) rv[q.key] = qz.undo; else delete rv[q.key]; qz.undo = null }
     else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1), unsure: true } }
@@ -2240,10 +2284,10 @@ const ACTIONS = {
   soundRun() { state.soundPhase = 'run'; newQuiz(); window.scrollTo(0, 0) },
   startMini(btn) { state.miniBack = !!(btn && btn.dataset.back); history.pushState({ v: 'quiz' }, ''); state.quizMode = 'mini'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   startReview() { history.pushState({ v: 'quiz' }, ''); state.quizMode = 'review'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
-  startMock(btn) { if (!isOpen('grammar', btn.dataset.level)) return true; history.pushState({ v: 'quiz' }, ''); state.mockLevel = btn.dataset.level; state.mockIntro = true; state.quizMode = 'mock'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
+  startMock(btn) { if (!isOpen('grammar', btn.dataset.level)) return showUnlockHint(btn, 'grammar'); history.pushState({ v: 'quiz' }, ''); state.mockLevel = btn.dataset.level; state.mockIntro = true; state.quizMode = 'mock'; state.view = 'quiz'; newQuiz(); render(); window.scrollTo(0, 0); return true },
   openChest(btn) {
     const t = todayStats()
-    if (t.chest || todayMissions().some(m => m.get(t) < m.need)) return true
+    if (t.chest || todayMissions(t).some(m => m.get(t) < m.need)) return true
     const gain = 30 + Math.floor(Math.random() * 11) * 5
     t.chest = gain; progress.chests = (progress.chests || 0) + 1
     const [x, y] = centerOf(btn)
@@ -2279,7 +2323,7 @@ const ACTIONS = {
   kanjiQuiz() { if (!isOpen('kanji', state.grade)) return; state.quizMode = 'kanji'; state.quizGrade = state.grade; openFree(); return true },
   pickCard(el) { closePane(); state.cardIdx[state.cardType] = Number(el.value); state.kanji = null; markSeen() },
   conjGroup(btn) { state.conjGroup = Number(btn.dataset.group) },
-  conjLevel(btn) { state.conjLevel = btn.dataset.level },
+  conjLevel(btn) { if (!isOpen('verb', btn.dataset.level)) return showUnlockHint(btn, 'verb'); state.conjLevel = btn.dataset.level },
 }
 
 function openVerb(row) {

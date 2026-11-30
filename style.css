@@ -848,7 +848,8 @@ main[data-view="talk"] { --acc: var(--sky); --acc-d: var(--sky-d); --acc-t: var(
 .mockbtn small { font-size: 12px; color: var(--ink-3); }
 .mockbtn.passed { border-color: #d2402e; }
 .mockbtn.passed small { color: #d2402e; }
-.mockbtn.locked { background: var(--raised); color: var(--ink-3); cursor: default; }
+.mockbtn.locked { background: var(--raised); color: var(--ink-3); }
+.unlock-note:empty { margin: 0; padding: 0; }
 .mockbtn .icon { width: 12px; height: 12px; }
 .mockres { margin: 0 16px 8px; padding: 16px; border-radius: 3px; background: var(--raised); text-align: center; }
 .mockres.pass { background: var(--sun-t); }

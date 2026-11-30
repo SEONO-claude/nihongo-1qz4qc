@@ -26,9 +26,11 @@ function isOpen(kind, key) {
 }
 
 // "초등학교 3학년을 통과하면 열려요"
-function unlockHint(kind, key) {
+function unlockHint(kind, key, short = false) {
   const prev = STAGES[stageIndex(UNLOCK_AT[kind][key]) - 1]
-  return `${schoolOf(prev.school).name} ${prev.name}${eulReul(prev.name)} 통과하면 열려요`
+  const school = schoolOf(prev.school).name
+  if (short) return `${{ elem: '초등', mid: '중학', high: '고등' }[prev.school]} ${prev.name} 통과`
+  return `${school} ${prev.name}${eulReul(prev.name)} 통과하면 열려요`
 }
 
 // 한자 학년 하나를 부르는 이름과 크기 (새로 열림 목록용)
