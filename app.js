@@ -873,6 +873,7 @@ function meView() {
   <div class="panel melist">
     <div class="hd">설정</div>
     <button class="merow" data-act="meSound"><span><b>소리</b><small>배경음악 · 효과음 음량, 곡 고르기</small></span><i aria-hidden="true">›</i></button>
+    <button class="merow" data-act="appGuide"><span><b>사용 안내</b><small>첫 공부와 아래 메뉴 둘러보기</small></span><i aria-hidden="true">›</i></button>
     <button class="merow" data-go="quiz"><span><b>고양이 친구 · 상장</b><small>성적표 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
   </div>
   <div class="panel melist">
@@ -2251,6 +2252,7 @@ function showUnlockHint(button, kind) {
 }
 
 const ACTIONS = {
+  appGuide() { showAppGuide(); return true },
   prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
   nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
   sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
@@ -2620,6 +2622,73 @@ document.addEventListener('click', e => {
   if (p && !p.contains(e.target) && !e.target.closest('.soundbtn')) p.remove()
 }, true)
 
+// ───── 첫 사용 안내 ─────
+const APP_GUIDE = [
+  { tab: 'home', title: '수준 테스트부터 시작하세요', text: '12문제를 풀고 「이 학기로 편입하기」를 누르면 내 학기 수업이 열려요. 홈에서는 수업을 이어 가고 오늘의 숙제를 볼 수 있어요.',
+    demo: '<span class="guide-test">수준 테스트 시작</span><span aria-hidden="true">↓</span><span class="guide-cue">이 학기로 편입하기</span>' },
+  { tab: 'quiz', title: '성적표에서 수업을 골라요', text: '학기별 성적을 확인하고 열린 학기 칸을 눌러 수업을 시작해요.',
+    demo: '<div class="guide-terms"><span></span><span>1학기</span><span>2학기</span><b>1학년</b><span class="guide-cue">시작</span><span>풀기</span></div>' },
+  { tab: 'study', title: '자습실에서 과목을 골라요', text: '수업에서 막힌 부분은 발음 공식, 단어·한자, 문법, 회화에서 다시 공부해요.',
+    demo: '<div class="guide-subjects"><span class="guide-cue">발음 공식</span><span>단어·한자</span><span>문법</span><span>회화</span></div>' },
+]
+
+function maybeShowAppGuide() {
+  if (!progress.guideSeen && !progress.placed && !clearedCount() && !progress.bookStarted && !progress.lastStudy) showAppGuide()
+}
+
+function showAppGuide() {
+  if (document.getElementById('app-guide')) return
+  const previous = document.activeElement
+  const tabs = [...document.querySelectorAll('.tabbar button')]
+  const canStart = !progress.placed && clearedCount() < 3
+  const dialog = document.createElement('dialog')
+  dialog.id = 'app-guide'
+  dialog.setAttribute('aria-labelledby', 'app-guide-label')
+  dialog.innerHTML = `<div class="guide-sheet">
+    <div class="guide-head"><span id="app-guide-label">사용 안내</span><button type="button" data-guide="skip">건너뛰기</button></div>
+    <div class="guide-page"></div>
+    <div class="guide-controls"><button class="btn" type="button" data-guide="prev">이전</button><button class="btn pri" type="button" data-guide="next"></button></div>
+  </div>`
+  const page = dialog.querySelector('.guide-page')
+  const prev = dialog.querySelector('[data-guide="prev"]')
+  const next = dialog.querySelector('[data-guide="next"]')
+  let step = 0
+  const draw = () => {
+    const { tab, title, text, demo } = APP_GUIDE[step]
+    page.innerHTML = `<div class="guide-tabs" aria-hidden="true">${tabs.map(button => `<span${button.dataset.go === tab ? ' class="guide-current"' : ''}>${button.innerHTML}</span>`).join('')}</div>
+      <div class="guide-demo" aria-hidden="true">${demo}</div>
+      <h2 tabindex="-1" aria-describedby="guide-description">${title}</h2><p id="guide-description">${text}</p>`
+    prev.disabled = step === 0
+    next.textContent = step < APP_GUIDE.length - 1 ? '다음' : canStart ? '수준 테스트 시작' : '안내 닫기'
+  }
+  draw()
+  dialog.addEventListener('click', e => {
+    const button = e.target.closest('[data-guide]')
+    if (!button) return
+    if (button.dataset.guide === 'skip') { dialog.close(); return }
+    if (button === next && step === APP_GUIDE.length - 1) { dialog.close(canStart ? 'start' : ''); return }
+    step += button === prev ? -1 : 1
+    draw()
+    dialog.scrollTop = 0
+    page.querySelector('h2').focus({ preventScroll: true })
+  })
+  dialog.addEventListener('close', () => {
+    dialog.remove()
+    progress.guideSeen = true
+    saveProgress()
+    if (dialog.returnValue === 'start') {
+      ACTIONS.startPlace()
+      app.querySelector('[aria-label="홈으로"]')?.focus({ preventScroll: true })
+    } else {
+      const target = previous !== document.body && previous.isConnected ? previous : app.querySelector('[data-act="startPlace"]')
+      target?.focus({ preventScroll: true })
+    }
+  })
+  document.body.appendChild(dialog)
+  dialog.showModal()
+  page.querySelector('h2').focus({ preventScroll: true })
+}
+
 // ───── 오프닝: 앱을 켤 때 한 번 ─────
 const OPENING_TITLE_STROKES = [
   ["M9 23 L54 21 L55 78 L9 79 Z","translate(20 20) scale(2)",17,30,350],
@@ -2679,7 +2748,7 @@ function openingDate() {
 
 // 아이폰은 화면을 눌러야 소리가 나므로, 소리 켜고 시작할 때만 시작음과 배경음악을 튼다
 function showOpening() {
-  try { if (sessionStorage.getItem('opened')) return } catch { /* 저장 못 하면 매번 보여 준다 */ }
+  try { if (sessionStorage.getItem('opened')) { maybeShowAppGuide(); return } } catch { /* 저장 못 하면 매번 보여 준다 */ }
   const cat = buddy()
   const school = outfit()
   const picture = cat.id === 'mike' && school === 'elem' ? IMAGES['op-mike'] : catImage(cat)
@@ -2721,6 +2790,7 @@ function showOpening() {
     el.remove()
     background.forEach(node => { node.inert = false })
     document.documentElement.classList.remove('opening')
+    maybeShowAppGuide()
   }
   el.addEventListener('click', e => {
     const button = e.target.closest('[data-snd]')
