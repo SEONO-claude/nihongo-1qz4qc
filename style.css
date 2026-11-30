@@ -448,13 +448,10 @@ td .ko { display: block; color: var(--ink-2); font-size: 13px; }
 .stampcard .hint { padding: 8px 0 16px; text-align: left; }
 
 .goals { padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; }
-.goal { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-radius: 3px; background: var(--raised); font-size: 15px; }
+.goal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-radius: 3px; background: var(--raised); font-size: 15px; }
 .goal .bar { grid-column: 1 / -1; height: 10px; background: var(--card); }
 .goal .num { color: var(--ink-2); font-family: var(--round); }
-.goal.done { background: var(--leaf-t); }
-.goal.done .num { color: var(--leaf-ink); }
-.goal .check { width: 22px; height: 22px; margin-left: 6px; vertical-align: -5px; fill: none; stroke: var(--leaf-d); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.goal .check path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 400ms var(--ease) 300ms forwards; }
+.goal .check { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .offline { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 13px; }
 .offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--leaf); }
 
@@ -481,7 +478,7 @@ td .ko { display: block; color: var(--ink-2); font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
-  .maru path, .hanamaru path, .goal .check path { stroke-dashoffset: 0; }
+  .maru path, .hanamaru path { stroke-dashoffset: 0; }
   .confetti, .xpfloat { display: none; }
 }
 

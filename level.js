@@ -101,10 +101,10 @@ const KIND_JOSA = /^(は|が|を|に|で|へ|と|も|や|の|から|まで|よ�
 function kindNear(a, b) {
   const clear = x => x.normalize('NFD').replace(/[゙゚]/g, '')
   const short = x => x.replace(/([おこそとのほもよろごぞどぼぽょゅうくすつぬふむゆるぐずぶぷ])う/g, '$1').replace(/([えけせてねへめれげぜでべぺ])い/g, '$1').replace(/([あかさたなはまやらわがざだばぱゃ])あ/g, '$1').replace(/([いきしちにひみりぎじびぴ])い/g, '$1').replace(/([おこそとのほもよろごぞどぼぽょ])お/g, '$1')
-  const small = x => clear(x).replace(/[っつくちき]/g, '')
+  const small = (x, y) => [...x].some((c, i) => c === 'っ' && x.slice(0, i) === y.slice(0, i) && (x.slice(i + 1) === y.slice(i) || ('つくちき'.includes(y[i]) && x.slice(i + 1) === y.slice(i + 1))))
   if (clear(a) === clear(b)) return 'kuro'
   if (short(a) === short(b)) return 'shiro'
-  if (a.includes('っ') !== b.includes('っ') && small(a) === small(b)) return 'mikan'
+  if (small(clear(a), clear(b)) || small(clear(b), clear(a))) return 'mikan'
   return clear(short(a)) === clear(short(b)) ? 'kuro' : null
 }
 // 소리가 조금만 다른 오답이면 「미묘해요」 (숫자·날짜도)

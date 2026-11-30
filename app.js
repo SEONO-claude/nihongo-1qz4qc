@@ -659,10 +659,6 @@ function homeView() {
     ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
   </div>`
 
-  const check = '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg>'
-  const goal = (label, n, max, c) => `<div class="goal${n >= max ? ' done' : ''}" style="--c:${c}">
-    <span>${label}${n >= max ? check : ''}</span><span class="num">${Math.min(n, max)} / ${max}</span>
-    <div class="bar"><i style="width:${Math.min(n, max) / max * 100}%"></i></div></div>`
   const away = daysAway(), dueN = dueKeys().length
   const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
@@ -689,7 +685,7 @@ function homeView() {
     <button class="btn pri" data-act="startMini" data-back="1">다시 시작 · 5문제</button></div>` : ''}
   ${dueN ? reviewCardHTML() : ''}
   ${correctionCardHTML()}
-  ${missionsHTML(t, goal)}
+  ${missionsHTML(t)}
   ${soriCardHTML()}
   <div class="corkboard">
   ${growthHTML(false)}
@@ -1282,16 +1278,16 @@ function placeDoneView(qz) {
 
 // ───── 성취감: 오늘의 미션 · 복습 · 모의고사 · 성적표 ─────
 const MISSIONS = [
-  { id: 'cards10', label: '단어 카드 10장 보기', need: 10, get: t => t.cards, c: 'var(--sky)' },
-  { id: 'cards20', label: '단어 카드 20장 보기', need: 20, get: t => t.cards, c: 'var(--sky)' },
-  { id: 'quiz1', label: '수업 한 번 끝내기', need: 1, get: t => t.quizzes, c: 'var(--sun)' },
-  { id: 'quiz2', label: '수업 두 번 끝내기', need: 2, get: t => t.quizzes, c: 'var(--sun)' },
-  { id: 'correct15', label: '정답 15개 맞히기', need: 15, get: t => t.correct, c: 'var(--leaf)' },
-  { id: 'correct30', label: '정답 30개 맞히기', need: 30, get: t => t.correct, c: 'var(--leaf)' },
-  { id: 'scene1', label: '회화 장면 하나 열어 보기', need: 1, get: t => t.scenes || 0, c: 'var(--mint)' },
-  { id: 'grammar3', label: '문법 3개 펼쳐 보기', need: 3, get: t => t.grammar, c: 'var(--mint)' },
-  { id: 'stage1', label: '한 학기 통과하기', need: 1, get: t => t.stages, c: 'var(--pink)' },
-  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews, c: 'var(--pink)', when: () => Object.keys(progress.review || {}).length > 0 },
+  { id: 'cards10', label: '단어 카드 10장 보기', need: 10, get: t => t.cards },
+  { id: 'cards20', label: '단어 카드 20장 보기', need: 20, get: t => t.cards },
+  { id: 'quiz1', label: '수업 한 번 끝내기', need: 1, get: t => t.quizzes },
+  { id: 'quiz2', label: '수업 두 번 끝내기', need: 2, get: t => t.quizzes },
+  { id: 'correct15', label: '정답 15개 맞히기', need: 15, get: t => t.correct },
+  { id: 'correct30', label: '정답 30개 맞히기', need: 30, get: t => t.correct },
+  { id: 'scene1', label: '회화 장면 하나 열어 보기', need: 1, get: t => t.scenes || 0 },
+  { id: 'grammar3', label: '문법 3개 펼쳐 보기', need: 3, get: t => t.grammar },
+  { id: 'stage1', label: '한 학기 통과하기', need: 1, get: t => t.stages },
+  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews, when: () => Object.keys(progress.review || {}).length > 0 },
 ]
 // 날짜로 정해지는 오늘의 미션 3개 (쉬운 것 하나 + 나머지 둘)
 function todayMissions() {
@@ -1303,13 +1299,20 @@ function todayMissions() {
   while (out.length < 3 && rest.length) { k = (k * 1103 + 12345) % 100003; const m = rest.splice(k % rest.length, 1)[0]; if (!out.some(x => x.id.replace(/\d+/, '') === m.id.replace(/\d+/, ''))) out.push(m) }
   return out
 }
-function missionsHTML(t, goal) {
+function missionsHTML(t) {
   const ms = todayMissions(), done = ms.filter(m => m.get(t) >= m.need).length
+  const rows = ms.map(m => {
+    const count = m.get(t)
+    if (count >= m.need) return `<div class="goal"><span>${m.label}</span>
+      <svg class="check" viewBox="0 0 24 24" role="img" aria-label="완료"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`
+    return `<div class="goal"><span>${m.label}</span><span class="num">${count} / ${m.need}</span>
+      <div class="bar" aria-hidden="true"><i style="width:${count / m.need * 100}%"></i></div></div>`
+  }).join('')
   const chest = t.chest ? `<div class="chestrow open"><span class="chest" lang="ja">花</span><span>선생님 도장을 받았어요</span></div>`
     : done === ms.length ? `<div class="chestrow ready"><span class="chest shake" lang="ja">花</span><button class="btn pri" data-act="openChest">숙제 검사 받기</button></div>`
     : `<div class="chestrow"><span class="chest locked" lang="ja">花</span><span>숙제 3개를 다 하면 선생님이 도장을 찍어 줘요</span></div>`
   return `<div class="panel goals"><div class="eyebrow">오늘의 숙제 <span class="num">· ${done} / ${ms.length}</span></div>
-    ${ms.map(m => goal(m.label, m.get(t), m.need, m.c)).join('')}${chest}</div>`
+    ${rows}${chest}</div>`
 }
 // 쪽지 시험(간격 반복): 틀린 문제가 1일 · 3일 · 7일 · 30일 뒤에 돌아온다. 자신 있게 틀린 답을 먼저 낸다
 function dueKeys() {
