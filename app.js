@@ -126,9 +126,10 @@ const SFX = Object.fromEntries(SFX_NAMES.map(n => [n, () => playSfx(n)]))
 const TRACKS = {
   11: { file: 'audio/bgm-drifting-piano.mp3', name: '흐르는 피아노' },
   12: { file: 'audio/bgm-good-times.mp3', name: '좋은 시간' },
+  13: { file: 'audio/bgm-break-time.mp3', name: '쉬는 시간' },
 }
 // 한 파일로 묶은 페이지(claude.ai 링크)에는 첫 곡만 들어 있다
-const TRACK_LIST = window.APP_AUDIO ? [11] : [11, 12]
+const TRACK_LIST = window.APP_AUDIO ? [13] : [13, 11, 12]
 const CAN_VOL = (() => { try { const a = new Audio(); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01 } catch { return false } })()
 const needWav = () => !CAN_VOL && (progress.musicVol ?? 1) !== 1
 let bgm = null, bgmURL = null, bgmRawURL = null, bgmPCM = null, bgmRate = 22050
@@ -139,6 +140,7 @@ let shuffleOrder = [], bgmPlayAfter = false, bgmHush = ''
 function nextTrackIndex() {
   const m = trackMode()
   if (m !== 'all') return m
+  if (trackNow < 0) return TRACK_LIST[0]
   if (!shuffleOrder.length) shuffleOrder = shuffle(TRACK_LIST.filter(i => i !== trackNow))
   return shuffleOrder.shift() ?? TRACK_LIST[0]
 }
@@ -730,7 +732,9 @@ function textbookResult(qz) {
   const keys = lesson === null ? qz.list.map(q => q.key) : TEXTBOOK[lesson].keys
   const changes = qz.bookChanges || {}, values = Object.values(changes)
   const faint = values.filter(value => value === 'faint').length, sure = values.filter(value => value === 'sure').length
-  const message = keys.every(textbookEntry) ? '이 줄 다 읽었네' : '남은 건 내일 또 보자'
+  const message = keys.every(textbookEntry)
+    ? lesson === null ? '복습할 낱말을 다 읽었네' : '이 과의 낱말을 다 읽었네'
+    : '남은 건 내일 또 보자'
   return `<section class="book-board book-result">
     ${textbookRow(keys, changes)}
     ${faint ? `<p>오늘 읽게 된 낱말 ${faint}개</p>` : ''}${sure ? `<p>확실해진 낱말 ${sure}개</p>` : ''}
@@ -985,8 +989,8 @@ function kanjiInfo(text) {
       <div>
         <div class="kname">${k.meaning}<span class="grade">${gradeLong(k.grade)}</span></div>
         <dl class="kv">
-          <dt>훈독</dt><dd><span lang="ja">${k.kun.join('、') || '없음'}</span><small>일본 고유의 읽기 · 혼자 쓰일 때</small></dd>
-          <dt>음독</dt><dd><span lang="ja">${k.on.join('、')}</span><small>중국에서 온 읽기 · 한자 두 개 단어일 때</small></dd>
+          <dt>훈독</dt><dd><span lang="ja">${k.kun.join('、') || '없음'}</span><small>일본말에서 온 읽기 · 한 글자 낱말에 자주 쓰여요</small></dd>
+          <dt>음독</dt><dd><span lang="ja">${k.on.join('、')}</span><small>중국 한자음에서 온 읽기 · 한자어에서 자주 쓰여요</small></dd>
           <dt>예</dt><dd>${ex}</dd>
         </dl>
       </div></div>`
@@ -1200,7 +1204,7 @@ function conjOneView() {
     <div class="hd">“${w.fut}”는 어떻게 말할까요</div>
     <div class="row"><span class="jp" lang="ja"><ruby>今<rt>いま</rt></ruby> ${rubyHTML(now.pairs)}</span><span class="dim">지금 ${w.ko[0]}</span></div>
     <div class="row"><span class="jp" lang="ja"><ruby>明日<rt>あした</rt></ruby> ${rubyHTML(now.pairs)}</span><span class="dim">내일 ${w.fut}</span></div>
-    <div class="note">일본어에는 “~할 겁니다”만을 위한 형태가 없어요. 같은 ます형에 明日(내일) 같은 시간 단어를 붙이면 미래가 돼요.</div>
+    <div class="note">일본어에는 “~할 겁니다”만을 위한 형태가 없어요. 같은 ます형을 써도 明日(내일)처럼 미래를 나타내는 말이 있으면 미래의 일로 이해해요.</div>
   </div>`
 }
 
@@ -1263,17 +1267,17 @@ function grammarView() {
 // ───── 단짝 고양이 ─────
 // 쓰다듬으면 하는 말 (성격마다 조금씩 다르게)
 const CAT_LINES = {
-  mike: ['헷갈리는 건 내가 기억해 둘게', '한 교시만 하고 가자', '어제 틀린 거, 오늘은 맞힐걸', '같이 하면 금방이야'],
+  mike: ['헷갈리는 건 내가 기억해 둘게', '한 교시만 하고 가자', '어제 틀린 문제부터 볼까', '같이 하면 금방이야'],
   kuro: ['흥, 오늘도 왔네', '틀린 문제는 다 적어 뒀어', '조금만 더 하면 수야'],
   shiro: ['천천히 해도 괜찮아', '느긋하게 읽어 보자', '쉬었다 가도 돼'],
   mikan: ['한 판 더 하자', '맞히면 나 점프한다', '오늘 기운 넘쳐'],
   moka: ['비슷한 표현부터 비교해 볼까', '오늘은 복습부터 어때', '차분히 하나씩'],
   hachi: ['달려 볼까', '오늘도 한 바퀴 돌자', '준비 운동은 끝났어'],
-  gin: ['조용히, 꾸준히', '한 문제씩 쌓이고 있어', '오늘도 수고했어'],
+  gin: ['조용히, 꾸준히', '배운 게 하나씩 늘고 있어', '오늘도 수고했어'],
   tora: ['어려운 것도 덤벼 봐', '틀려도 다시 하면 돼', '오늘은 몇 개 맞힐까'],
   maru: ['조금만 하고 같이 쉬자', '동글동글, 오늘도 한 교시', '졸리면 문제 하나만'],
   sabi: ['저, 저기… 같이 공부할래?', '조용히 응원하고 있어', '오늘도 와 줘서 고마워'],
-  mofu: ['폭신하게 시작해 보자', '천천히 와도 기다릴게', '오늘 배운 거 꼭 안아 둘게'],
+  mofu: ['폭신하게 시작해 보자', '천천히 와도 기다릴게', '오늘 배운 낱말, 나도 기억해 둘게'],
 }
 // 오늘의 교정: 날마다 헷갈리는 문법 짝 하나를 단짝이 문제로 내 준다 (홈에서 바로 풀기)
 function todayCorrection() {
@@ -1461,7 +1465,7 @@ function reviewCardHTML() {
     <div class="chbig"><b class="num">${due}</b><span>${due ? '오늘 볼 문제' : tomorrow ? `내일 ${tomorrow}문제가 나와요` : '오늘 볼 문제'}</span></div>
     <div class="memlv"><span class="w">미묘 ${lv[0]}</span><span class="m">거의 ${lv[1]}</span><span class="s">확실 ${lv[2]}</span></div>
     <button class="btn pri" data-act="startReview" ${due ? '' : 'disabled'}>${due ? '쪽지 시험 보기' : '오늘은 다 봤어요'}</button>
-    <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 네 번 내리 맞히면 끝나요</p></div>`
+    <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 쪽지 시험에서 네 번 연속 맞히면 복습이 끝나요</p></div>`
 }
 const PASS_LINE = { N5: 80, N4: 90, N3: 95, N2: 90, N1: 100 }
 function mockCardHTML() {
@@ -1647,7 +1651,7 @@ function questView() {
       <div class="schoolhd"><span class="smark">${schoolIcon(s.id)}</span><div><b>${s.name}</b><small>${grad ? '졸업했어요' : `${done} / ${s.stages.length} 통과`}</small></div>
         ${grad ? `<button class="gradbadge" data-act="reportCard" data-school="${s.id}">졸업 · 성적표</button>` : hereHere ? `<span class="schoolcat">${mascot('mascot', '')}</span>` : ''}</div>
       <div class="rtable"><div class="rrow rhead"><span></span><span>1학기</span><span>2학기</span></div>${rows}
-        ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div><p class="rnote">칸 아래 숫자는 그 학기 한자 가운데 맞혀 본 수예요. 통과한 뒤에도 다시 들어가면 새 한자가 먼저 나와요</p></section>`
+        ${boss ? `<div class="rrow rfinal">${cell(boss)}</div>` : ''}</div><p class="rnote">칸 아래 숫자는 그 학기에 맞힌 한자 수예요. 통과 후 다시 풀면 아직 맞히지 못한 한자가 먼저 나와요.</p></section>`
   }).join('')
   return `
   <div class="questhead"><div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
@@ -1981,7 +1985,7 @@ function soundDoneView(qz) {
   const L = soundById(state.soundId), me = (progress.rules || {})[L.id] || { pre: 0 }, z = qz.quiet || { n: 0, right: 0, list: [] }
   const prac = qz.list.filter(q => !q.quiet).length
   const first = me && me.post === z.right
-  const line = !me ? '' : z.right > me.pre ? '처음 보는 낱말을 더 많이 읽었어요' : z.right === me.pre ? '이번에는 비슷했어요' : '이번에는 줄었어요. 낱말이 6개뿐이라 운도 커요'
+  const line = !me ? '' : z.right > me.pre ? '처음 보는 낱말을 더 많이 읽었어요' : z.right === me.pre ? '맞힌 낱말 수가 같아요' : '이번에는 맞힌 낱말이 줄었어요. 6문제 결과만으로 판단하기 어려워요.'
   return `<div class="panel"><div class="placedone">${mascot(z.right > me.pre ? 'cheer' : 'mascot')}
       <small>${L.name} · 처음 보는 낱말</small>
       <div class="sndscore"><div><b class="num">${me.pre}</b><small>배우기 전 / ${SOUND_TEST}</small></div><i aria-hidden="true">→</i><div><b class="num">${z.right}</b><small>배운 뒤 / ${z.n}</small></div></div>

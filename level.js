@@ -85,16 +85,16 @@ function catHint(c) { const st = STAGES[stageIndex(c.at)]; return `${schoolOf(st
 // 반 친구마다 자주 헷갈리는 것 하나 (이름의 뜻과 이어진다)
 const CAT_ROLE = {
   mike: { label: '읽기가 여러 개', say: '읽는 법이 여러 개면 늘 고민돼' },
-  kuro: { label: '탁음', say: '흐린 소리인지 맑은 소리인지 자꾸 헷갈려' },
+  kuro: { label: '탁음', say: '탁음으로 읽어야 할지 자꾸 헷갈려' },
   shiro: { label: '장음', say: '길게 읽는 소리를 자꾸 놓쳐' },
   mikan: { label: '작은 っ', say: '통통 뛰다가 멈출 데서 못 멈춰' },
   moka: { label: '닮은 한자', say: '생김새가 닮으면 섞여 보여' },
   hachi: { label: '숫자와 날짜', say: '이름이 8인데 날짜에는 약해' },
-  gin: { label: '음독과 훈독', say: '어느 쪽으로 읽을지 늘 갈려' },
+  gin: { label: '음독과 훈독', say: '음독이랑 훈독 중 뭘 쓸지 늘 고민돼' },
   tora: { label: '특수 읽기', say: '통째로 읽는 낱말은 만만치 않아' },
-  maru: { label: '조사', say: '문장 이음매에서 꼭 졸려' },
+  maru: { label: '조사', say: '조사가 나올 때마다 헷갈려' },
   sabi: { label: '닮은 문법', say: '뜻이 비슷하면… 자신이 없어' },
-  mofu: { label: '의성어', say: '소리 흉내 낱말은 다 폭신하게 들려' },
+  mofu: { label: '의성어', say: '소리를 흉내 낸 말은 다 폭신하게 들려' },
 }
 const KIND_KANA = x => /^[ぁ-ゖー]+$/.test(x)
 const kindPlain = h => String(h).replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '').trim()

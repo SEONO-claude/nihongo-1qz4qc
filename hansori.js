@@ -44,10 +44,10 @@ const HS_GROUPS = [
   { id: 'en', name: '선·견·원 → えん', f: h => ['ㅓㄴ', 'ㅕㄴ', 'ㅝㄴ'].includes(hsKey(h)), ok: o => /^[えけげせぜてでねへべめれ]ん$/.test(o), tip: '받침 ㄴ 앞의 ㅓ·ㅕ·ㅝ는 え가 돼요. 선 → せん, 견 → けん. 원은 えん(円·園)과 げん(元·原)으로 갈려요.' },
   { id: 'ou', name: '강·공·등 → おう', f: h => ['ㅏㅇ', 'ㅘㅇ', 'ㅗㅇ', 'ㅡㅇ'].includes(hsKey(h)), ok: o => /[おこごそぞとどのほぼもよろょ]う$/.test(o), tip: '받침 ㅇ이 う로 바뀌면서 앞 모음은 お로 모여요. 강 → こう, 등 → とう.' },
   { id: 'ei', name: '영·성·명 → えい', f: h => ['ㅕㅇ', 'ㅓㅇ'].includes(hsKey(h)), ok: o => /^[えけげせぜてでねへべめれ]い$/.test(o), tip: '영·성·명은 えい로 길게 끌어요. 다만 경·정에는 きょう(京·競)·じょう(定·情)로 읽는 글자도 많아요.' },
-  { id: 'ae', name: '대·회 → あい', f: h => ['ㅐ', 'ㅚ'].includes(hsKey(h)), ok: o => /^.い$/.test(o) && /[かがさざただなはばまらわあ]/.test(o[0]), tip: 'ㅐ와 ㅚ는 あい로 벌어져요. 애 → あい, 회 → かい.' },
+  { id: 'ae', name: '대·회 → あい', f: h => ['ㅐ', 'ㅚ'].includes(hsKey(h)), ok: o => /^.い$/.test(o) && /[かがさざただなはばまらわあ]/.test(o[0]), tip: '한국 한자음의 ㅐ와 ㅚ에 일본어 あい가 대응하는 경우가 많아요. 애 → あい, 회 → かい.' },
   { id: 'eo', name: '거·어·서 → お·ょ', f: h => ['ㅓ', 'ㅕ'].includes(hsKey(h)), ok: o => /^(.?ょ|よ|ご|こ|お|そ|と|ろ)$/.test(o), tip: '받침 없는 ㅓ와 ㅕ는 짧은 お나 ょ가 돼요. 거 → きょ, 서 → しょ. 서·저에는 せい·てい로 읽는 글자도 있어요.' },
   { id: 'i', name: '기·의·위 → い', f: h => ['ㅣ', 'ㅢ', 'ㅟ', 'ㅣㄴ', 'ㅣㅁ'].includes(hsKey(h)), ok: o => /^[いきぎしじちぢにひびみり]ん?$/.test(o), tip: 'ㅣ·ㅢ·ㅟ는 모두 い 하나로 모여요. 기 → き, 위 → い, 신 → しん.' },
-  { id: 'jc', name: 'ㅈ·ㅊ → さ행·た행', f: h => 'ㅈㅊ'.includes(koInitial(h)), ok: o => /^[さ-ぞた-ど]/.test(o), tip: 'ㅈ과 ㅊ은 さ행과 た행으로 갈라졌어요. 지는 し(指)·ち(地), 주는 しゅ(主)·ちゅう(注). 글자마다 외워야 하는 자리예요.' },
+  { id: 'jc', name: 'ㅈ·ㅊ → さ행·た행', f: h => 'ㅈㅊ'.includes(koInitial(h)), ok: o => /^[さ-ぞた-ど]/.test(o), tip: 'ㅈ과 ㅊ은 さ행과 た행으로 갈라졌어요. 지는 し(指)·ち(地), 주는 しゅ(主)·ちゅう(注). 어느 소리로 읽는지는 글자마다 익혀야 해요.' },
   { id: 'r', name: 'ㄹ → ら행', f: h => koInitial(h) === 'ㄹ', ok: o => /^[ら-ろ]/.test(o), tip: '우리말에서 「요리」의 요(料 료), 「여행」의 여(旅 려)도 본래 ㄹ이에요. 일본어는 ら행으로 남아 있어요.' },
   { id: 'b', name: 'ㅂ·ㅍ → は행', f: h => 'ㅂㅍ'.includes(koInitial(h)), ok: o => /^[はひふへほばびぶべぼ]/.test(o), tip: 'ㅂ과 ㅍ은 구별 없이 は행(가끔 ば행)이 돼요. 편 → へん, 방 → ほう.' },
   { id: 'm', name: 'ㅁ → ま행·ば행', f: h => koInitial(h) === 'ㅁ', ok: o => /^[ま-もばびぶべぼ]/.test(o), tip: 'ㅁ은 ま행과 ば행으로 갈라졌어요. 면 → めん, 망 → ぼう.' },
@@ -180,7 +180,7 @@ function hsCard(t) {
 }
 function hsFind(q, found) {
   const T = hsTable(), hs = [...new Set([...(q || '')].filter(c => /[가-힣]/.test(c)))].slice(0, 4)
-  if (!hs.length) return '<p class="hint hsnone">한글로 넣어 주세요. 예: 화학</p>'
+  if (!hs.length) return '<p class="hint hsnone">한글로 입력해 주세요. 예: 화학</p>'
   const alt = h => { const l = [h]; const i = koInitial(h), put = n => { const x = String.fromCharCode(h.charCodeAt(0) + n * 588); if (T[x]) l.push(x) }; const y = 'ㅣㅑㅕㅛㅠㅖ'.includes(hsVowel(h)); if (i === 'ㅇ' && y) { put(-6); put(-9) } if (i === 'ㄴ' && !y) put(3); return l }   // 요 → 료, 노 → 로 (두음법칙)
   return hs.map((h, i) => (i || found ? [h] : alt(h)).filter(x => T[x]).map(x => (x !== h ? `<p class="hint hsalt">낱말 첫머리의 「${h}」${koFinal(h) && koFinal(h) !== 'ㄹ' ? '은' : koFinal(h) ? '은' : '는'} 본래 「${x}」일 수도 있어요</p>` : '') + hsCard(T[x])).join('') || `<p class="hint">「${h}」${'ㄹ'.includes(koFinal(h)) ? '로' : '으로'} 읽는 상용한자가 없어요</p>`).join('')
 }
@@ -270,7 +270,7 @@ function soriView() {
     <div class="panel hstoday"><div class="eyebrow">오늘의 공식</div><p class="hsbig">${t.h} <i aria-hidden="true">→</i> <span lang="ja">${t.on}</span></p>
       <p class="hssub">${hsChips(t.list[0].cs, t.h, t.k >= 8 ? 8 : 4)}</p><p class="hint">${t.n}자 중 ${t.k}자가 이 소리예요${t.list[1] ? `. ${t.list[1].cs.slice(0, 3).join('·')} 등은 <span lang="ja">${t.list[1].on}</span>` : ''}</p>
       <div class="actions"><button class="btn pri" data-act="hsAll">공식 10문제</button></div></div>
-    <div class="panel hsfind"><div class="soundhead"><h2>한국 소리로 찾기</h2><p>아는 한자음이나 낱말을 한글로 넣어 보세요. 화, 원, 화학, 약속…</p></div>
+    <div class="panel hsfind"><div class="soundhead"><h2>한국 소리로 찾기</h2><p>아는 한자음이나 낱말을 한글로 입력해 보세요. 화, 원, 화학, 약속…</p></div>
       <input id="hsq" type="text" inputmode="text" maxlength="6" placeholder="예: 화학" aria-label="한글로 한자음이나 낱말" value="${state.hsq || ''}"><div id="hsout">${hsResult(state.hsq)}</div></div>`
   if (tab === 'table') {
     const ini = state.soriIni || 'ㄱ', INI = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅌ', 'ㅍ', 'ㅎ'], same = { ㄲ: 'ㄱ', ㅆ: 'ㅅ', ㅋ: 'ㄱ' }
@@ -284,7 +284,7 @@ function soriView() {
   return head + `<div class="panel"><div class="actions"><button class="btn pri" data-act="hsOpen" data-id="${nx.id}">공식 ${HS_ORDER.indexOf(nx.id) + 1} 배우기</button><button class="btn" data-act="hsAll">섞어 10문제</button></div></div>` + HS_PARTS.map(([n, ids]) => `<div class="panel melist"><div class="hd">${n}</div>${ids.map(id => row(hsGroup(id))).join('')}</div>`).join('') + `
     <div class="panel melist"><div class="hd">받침</div><button class="merow" data-act="startSound"><span><b>받침 공식</b><small>ㄴ·ㅁ <span lang="ja">ん</span> · ㄹ <span lang="ja">つ</span> · ㄱ <span lang="ja">く</span> · ㅇ·ㅂ 길게</small></span><em>${rules} / ${SOUND.length}</em><i aria-hidden="true">›</i></button></div>
     <div class="panel melist"><div class="hd">조심할 것</div><button class="merow" data-act="startFriend"><span><b>닮은 한자어, 다른 뜻</b><small>글자는 같은데 뜻이 다른 낱말</small></span><em>${friendList().filter(x => progress.learnedKanji.includes('fk:' + x[0])).length} / ${friendList().length}</em><i aria-hidden="true">›</i></button></div>
-    <p class="chnote soundnote">상용한자의 실제 낱말에서 글자마다 가장 많이 쓰인 음독을 세었어요. 훈독에는 통하지 않아요</p>`
+    <p class="chnote soundnote">실제 낱말을 바탕으로, 각 상용한자에서 가장 자주 쓰이는 음독을 골랐어요. 훈독에는 통하지 않아요</p>`
 }
 // 홈 카드
 function soriCardHTML() {
