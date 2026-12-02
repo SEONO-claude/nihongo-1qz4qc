@@ -662,6 +662,8 @@ function render() {
   // 화면을 옮겼을 때만 살짝 떠오르며 나타난다
   if (state.lastView !== state.view) {
     app.classList.remove('view-in'); void app.offsetWidth; app.classList.add('view-in')
+    // 화면 안 종이들이 차례로 나타나는 것도 화면을 옮긴 직후 한 번만 (다시 그릴 때 깜박이지 않게)
+    clearTimeout(state.viewInTimer); state.viewInTimer = setTimeout(() => app.classList.remove('view-in'), 700)
     state.lastView = state.view
   }
   updateTop()
@@ -1711,7 +1713,7 @@ function stageDoneView() {
     : passed ? '' : `<button class="btn pri" data-act="startStage" data-id="${st.id}">다시 보기</button>`
   return `
   <div class="panel">
-    <div class="done${passed ? '' : ' fail'}">
+    <div class="done${passed ? '' : ' fail'}" style="--donebg:url('${IMAGES.kanji}')">
       ${qz.right === total ? hanamaruSVG() : ''}
       ${mascot(qz.graduated ? 'party' : passed ? 'cheer' : 'sad')}
       <p>${qz.graduated ? (sc.id === 'high' ? '미묘학교 졸업을 축하해요' : `${sc.name} 졸업을 축하해요`) : passed ? `${st.name} 통과` : `${stageSize(st)}문제 중 ${passNeed(st)}개 이상 맞히면 통과예요`}</p>
@@ -1877,7 +1879,7 @@ function quizView() {
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
   <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
-    <div class="qhead">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
+    <div class="qhead" style="--qboard:url('${IMAGES.quiz}')">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
   </div>`
@@ -1906,7 +1908,7 @@ function quizDoneView() {
     : ''
   return `
   <div class="panel">
-    <div class="done">
+    <div class="done" style="--donebg:url('${IMAGES.kanji}')">
       ${perfect ? hanamaruSVG() : ''}
       ${perfect || !topKind(qz) ? mascot(perfect ? 'party' : qz.right >= total * 0.6 ? 'cheer' : 'sad') : kindMascot(qz, qz.right >= total * 0.6 ? 'mascot' : 'sad')}
       <p>${total}문제 중 ${qz.right}개 맞혔어요</p>
