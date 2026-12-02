@@ -319,6 +319,9 @@ function dailyKanji() {
 // 그림: 앱에서는 images/ 파일, 한 파일로 묶은 페이지에서는 미리 넣어 둔 데이터
 const IMAGES = window.APP_IMAGES || {
   home: 'images/home.webp', kanji: 'images/kanji.webp', quiz: 'images/quiz.webp',
+  'home-summer': 'images/home-summer.webp',
+  'home-autumn': 'images/home-autumn.webp',
+  'home-winter': 'images/home-winter.webp',
   mascot: 'images/mascot.webp', think: 'images/mascot-think.webp', cheer: 'images/mascot-cheer.webp',
   sad: 'images/mascot-sad.webp', party: 'images/mascot-party.webp',
   'op-board': 'images/op-board.webp',
@@ -745,11 +748,26 @@ function textbookResult(qz) {
 }
 
 // ───── 홈 (진도) ─────
+const HOME_CLASSROOMS = [
+  ['home', '창밖에 벚꽃이 핀 봄 교실'],
+  ['home-summer', '창밖에 푸른 잎이 우거진 여름 교실'],
+  ['home-autumn', '창밖에 단풍이 물든 가을 교실'],
+  ['home-winter', '창밖에 눈이 쌓인 겨울 교실'],
+]
+
+function homeClassroom(stageIndex) {
+  // 졸업 시험은 학기로 세지 않아서 직전 학기의 교실을 보여 준다.
+  const terms = STAGES.slice(0, stageIndex + 1).filter(s => s.term).length
+  return HOME_CLASSROOMS[(terms - 1) % HOME_CLASSROOMS.length]
+}
+
 function homeView() {
   const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
   const weekday = new Date().toLocaleDateString('ko-KR', { weekday: 'long' })
   const t = todayStats(), s = monthDays().length
-  const nextSt = STAGES[currentStageIndex()]
+  const stage = currentStageIndex()
+  const nextSt = STAGES[stage]
+  const [classroom, classroomAlt] = homeClassroom(stage)
   const textbookTerm = nextSt.id === 'e1', book = textbookTerm ? textbookCounts() : null
   const bookStarted = !!(book?.read || progress.bookStarted)
   const bookLine = book ? `교과서 ${book.read} / ${TEXTBOOK_KEYS.length} · 확실 ${book.sure}` : ''
@@ -759,7 +777,7 @@ function homeView() {
     : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
 
   // 다음 목표: 지금 스테이지를 통과하면 무엇이 열리는지
-  const after = STAGES[currentStageIndex() + 1]
+  const after = STAGES[stage + 1]
   const prizeCat = CATS.find(c => c.at === nextSt.id)
   const prizes = after && !allClear ? [{ kind: 'stage', label: `${schoolOf(after.school).name} ${after.name}` }, ...(prizeCat ? [{ kind: 'cat', label: `새 친구 고양이` }] : []), ...unlocksAt(after.id)] : []
   const nextGoal = allClear ? '' : `
@@ -786,7 +804,10 @@ function homeView() {
         <h1>오늘의 공부</h1>
         <p${suggestPlacement ? ' id="first-study-guide"' : ''}>${suggestPlacement ? '12문제로 시작할 학기를 정해요' : bookLine || lead}</p>
       </div>
-      <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
+      <div class="classroom">
+        <img class="hero-img" src="${IMAGES[classroom]}" alt="${classroomAlt}" width="1600" height="905" fetchpriority="high">
+        <button class="hero-mascot${state.catHop ? ' hop' : ''}" data-act="petCat" aria-label="${buddy().name} 쓰다듬기">${mascot(state.catHop ? 'cheer' : 'mascot', '')}<span class="says">${state.catSay || hello}</span></button>
+      </div>
     </div>
     <div class="desk"><div class="hero-actions${suggestPlacement ? ' first-study-actions' : ''}">${main}${suggestPlacement ? '' : second}</div>
     ${suggestPlacement ? '<button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>' : ''}</div>

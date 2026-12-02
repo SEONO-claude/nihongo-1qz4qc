@@ -294,6 +294,11 @@ main[data-view="home"] { padding-top: 0; }
 .board .bd-date { color: var(--ink-2); font-size: 13px; }
 .board h1 { margin: 12px 0 4px; color: var(--ink); font-size: 32px; }
 .board p { color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.classroom {
+  position: relative; display: flex; align-items: flex-end; min-height: clamp(162px, 47vw, 240px);
+  margin: 12px 0 3px; padding: 0 8px; background: var(--sky);
+}
+.classroom .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-position: right center; }
 .hero .hero-mascot {
   position: relative; inset: auto; display: flex; align-items: center; gap: 12px;
   width: fit-content; max-width: 100%; margin: 0 0 0 auto; padding: 4px 0;
