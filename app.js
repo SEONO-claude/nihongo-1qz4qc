@@ -133,7 +133,7 @@ const TRACK_LIST = window.APP_AUDIO ? [13] : [13, 11, 12]
 const CAN_VOL = (() => { try { const a = new Audio(); a.volume = 0.5; return Math.abs(a.volume - 0.5) < 0.01 } catch { return false } })()
 const needWav = () => !CAN_VOL && (progress.musicVol ?? 1) !== 1
 let bgm = null, bgmURL = null, bgmRawURL = null, bgmPCM = null, bgmRate = 22050
-let trackNow = -1, trackLoading = 0, bgmWait = false   // bgmWait: 음량을 맞춘 파일이 준비되면 튼다
+let trackNow = -1, trackLoading = 0, bgmBuiltVol = null, bgmResumeAt = null
 // progress.track: 'all' = 모든 곡 차례로(섞어서), 숫자 = 그 곡만 반복
 function trackMode() { const t = progress.track ?? 'all'; return t === 'all' || !TRACK_LIST.includes(Number(t)) ? 'all' : Number(t) }
 let shuffleOrder = [], bgmPlayAfter = false, bgmHush = ''
@@ -147,18 +147,17 @@ function nextTrackIndex() {
 // 곡 하나를 받아 준비한다 (play: 준비되면 이어서 틀지)
 function loadTrack(i, play, again) {
   const job = ++trackLoading
-  trackNow = i; bgmPCM = null; bgmWait = needWav(); bgmPlayAfter = play
+  if (bgm) { bgm.pause(); bgm.onloadedmetadata = null; bgm.loop = false }
+  if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
+  if (bgmRawURL) URL.revokeObjectURL(bgmRawURL)
+  bgmRawURL = bgmURL = bgmPCM = bgmBuiltVol = bgmResumeAt = null
+  trackNow = i; bgmPlayAfter = play
+  updateNowPlaying()
   const ready = blob => {
     if (job !== trackLoading) return
-    if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
-    if (bgmRawURL) URL.revokeObjectURL(bgmRawURL)
-    bgmRawURL = bgmURL = URL.createObjectURL(blob)
-    // 음량이 1이 아니면 원래 크기로 먼저 나오지 않게, 음량을 맞춘 파일이 준비된 뒤에 튼다 (아이폰은 volume을 무시한다)
-    bgmWait = needWav()
-    const raw = () => { if (job !== trackLoading || !bgmWait) return; bgmWait = false; if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
-    if (!bgmWait) { if (bgm) { bgm.src = bgmURL; try { bgm.volume = progress.musicVol ?? 1 } catch { /* 아이폰 */ } if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {}) } }
-    if (!CAN_VOL) blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {}).then(raw)
-    updateNowPlaying()
+    bgmRawURL = URL.createObjectURL(blob)
+    rebuildBgm()
+    if (!CAN_VOL) blob.arrayBuffer().then(b => decodeBgm(b, job)).catch(() => {})
   }
   if (window.APP_AUDIO) {
     try {
@@ -170,8 +169,9 @@ function loadTrack(i, play, again) {
   }
   fetch(TRACKS[i].file).then(r => { if (!r.ok) throw 0; return r.blob() }).then(ready).catch(() => {
     if (job !== trackLoading) return
-    bgmWait = false
-    if (bgmPlayAfter && progress.music && !again) loadTrack(TRACK_LIST.filter(x => x !== i)[0] ?? i, true, true)
+    const next = trackMode() === 'all' && !again && nextTrackIndex()
+    if (next && next !== i && bgmPlayAfter && progress.music) loadTrack(next, true, true)
+    else { trackNow = -1; updateNowPlaying() }
   })
 }
 async function decodeBgm(arrayBuf, job) {
@@ -185,45 +185,59 @@ async function decodeBgm(arrayBuf, job) {
     for (let c = 0; c < ch; c++) { const d = audio.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch }
     bgmPCM = mono; bgmRate = audio.sampleRate
     rebuildBgm()
-  } catch { /* 풀 수 없으면 mp3 그대로 (음량은 기기에 따라) */ }
+  } catch { /* 음량을 조절할 수 없으면 원래 크기에서만 튼다 */ }
 }
 // 음량에 맞는 음악 파일로 바꾸고, 듣던 곳에서 이어서 튼다
 function rebuildBgm() {
   const vol = progress.musicVol ?? 1
-  if (CAN_VOL) { if (bgm) bgm.volume = vol; return }
-  if (vol === 1 && bgmRawURL) { if (bgmURL !== bgmRawURL) { URL.revokeObjectURL(bgmURL); bgmURL = bgmRawURL } }
-  else if (bgmPCM) {
-    if (bgmURL && bgmURL !== bgmRawURL) URL.revokeObjectURL(bgmURL)
+  if (CAN_VOL && bgm) bgm.volume = vol
+  if (!bgmRawURL) return
+  const scaled = needWav()
+  if (scaled && !bgmPCM) { if (bgm) bgm.pause(); return }
+  const previous = bgmURL
+  if (scaled && bgmBuiltVol !== vol) {
     bgmURL = wavURL(bgmPCM, bgmRate, vol)
+    bgmBuiltVol = vol
+  } else if (!scaled) { bgmURL = bgmRawURL; bgmBuiltVol = null }
+  if (bgm && bgm.src !== bgmURL) {
+    const at = bgmResumeAt ?? (previous && bgm.src === previous ? bgm.currentTime : 0)
+    const url = bgmURL
+    bgmResumeAt = at
+    bgm.onloadedmetadata = () => {
+      if (bgm.src !== url) return
+      bgm.onloadedmetadata = null; bgmResumeAt = null
+      if (at) { try { bgm.currentTime = at % (bgm.duration || 1e9) } catch { /* 처음부터 */ } }
+    }
+    bgm.src = url
+    bgm.loop = trackMode() !== 'all'
+    if (bgmPlayAfter && progress.music && !document.hidden) bgm.play().catch(() => {})
   }
-  if (!bgm) return
-  try { bgm.volume = bgmPCM ? 1 : vol } catch { /* 아이폰은 읽기 전용 */ }
-  if (bgm.src === bgmURL) return
-  const t = bgmWait ? 0 : bgm.currentTime || 0, playing = bgmWait ? bgmPlayAfter && progress.music && !document.hidden : !bgm.paused
-  bgmWait = false
-  bgm.src = bgmURL
-  bgm.addEventListener('loadedmetadata', () => { try { bgm.currentTime = t % (bgm.duration || 1e9) } catch { /* 처음부터 */ } }, { once: true })
-  if (playing) bgm.play().catch(() => {})
+  if (previous && previous !== bgmURL && previous !== bgmRawURL) URL.revokeObjectURL(previous)
 }
 // 곡이 끝나면: 한 곡 반복이면 처음부터, 아니면 다음 곡
 function onTrackEnd() {
-  if (!progress.music || document.hidden || bgm.src === bgmHush) return
-  if (trackMode() !== 'all') { bgm.currentTime = 0; bgm.play().catch(() => {}); return }
+  if (!progress.music || document.hidden || !bgm.ended || !bgmURL || bgm.src !== bgmURL || trackMode() !== 'all') return
   loadTrack(nextTrackIndex(), true)
 }
 // 같은 오디오 플레이어를 계속 쓴다 (아이폰은 한 번 화면을 눌러 튼 플레이어만 나중에 저절로 틀 수 있다)
 function playBgm() {
-  if (!progress.music) return
+  if (!progress.music || document.hidden) return
   try {
     if (!bgm) {
       bgm = new Audio(); bgm.setAttribute('playsinline', ''); if (CAN_VOL) bgm.volume = progress.musicVol ?? 1
       bgm.addEventListener('ended', onTrackEnd)
-      if (bgmURL && !bgmWait) bgm.src = bgmURL
     }
     // 기다리는 동안 소리 없는 짧은 파일을 틀어 둔다 (아이폰은 화면을 누른 순간에 한 번 틀어야 나중에 저절로 틀 수 있다)
     if (trackNow < 0) loadTrack(nextTrackIndex(), true)
-    if (bgmWait || !bgmURL) { bgmPlayAfter = true; if (!bgmHush) bgmHush = wavURL(new Float32Array(2205), 22050, 1); if (bgm.src !== bgmHush && bgm.paused) { bgm.src = bgmHush; bgm.play().catch(() => {}) } return }
-    bgm.play().catch(() => {})
+    if (!bgmURL) {
+      bgmPlayAfter = true
+      if (!bgmHush) bgmHush = wavURL(new Float32Array(2205), 22050, 1)
+      if (bgm.src !== bgmHush) { bgm.src = bgmHush; bgm.play().catch(() => {}) }
+      return
+    }
+    bgmPlayAfter = true
+    if (bgm.src !== bgmURL) rebuildBgm()
+    else if (!needWav() || bgmPCM) { bgm.loop = trackMode() !== 'all'; bgm.play().catch(() => {}) }
   } catch { /* 소리를 낼 수 없는 기기 */ }
 }
 // 곡 고르기 / 다음 곡
@@ -231,7 +245,7 @@ function chooseTrack(mode) {
   progress.track = mode; saveProgress()
   shuffleOrder = []
   const i = mode === 'all' ? nextTrackIndex() : Number(mode)
-  if (i === trackNow && bgm && !bgm.paused) return
+  if (i === trackNow && bgm) { bgm.loop = !!bgmURL && bgm.src === bgmURL && mode !== 'all'; if (progress.music) playBgm(); return }
   loadTrack(i, progress.music && !!bgm)
   if (progress.music && !bgm) playBgm()
 }
@@ -242,7 +256,10 @@ function skipTrack() {
 }
 function updateNowPlaying() {
   const el = document.getElementById('nowplaying')
-  if (el) el.textContent = trackNow >= 0 ? TRACKS[trackNow].name : ''
+  if (el) {
+    el.parentElement.hidden = trackNow < 0
+    el.textContent = trackNow >= 0 ? TRACKS[trackNow].name : ''
+  }
   const sel = document.getElementById('tracksel')
   if (sel) sel.value = String(trackMode())
 }
@@ -424,7 +441,7 @@ function newQuiz() {
     : state.quizMode === 'lesson' ? textbookQuestions(state.textbookLesson)
     : state.quizMode === 'bookreview' ? textbookDue().slice(0, 10).map(questionFromKey)
     : state.quizMode === 'kanji' ? buildKanjiQuiz(state.quizGrade, progress.wrongKanji)
-    : state.quizMode === 'review' ? dueKeys().slice(0, 10).map(questionFromKey).filter(Boolean)
+    : state.quizMode === 'review' ? dueQuestions(10)
     : state.quizMode === 'mini' ? buildMini(wrong)
     : state.quizMode === 'hansori' ? (state.hsPhase === 'run' ? buildHansori(state.hsId) : [])
     : state.quizMode === 'friend' ? buildFriendQuiz(progress.wrongKanji)
@@ -450,7 +467,7 @@ function stageList(st, wrong) {
 function buildMini(wrong) {
   const seen = new Set(), out = []
   const add = q => { if (q && !seen.has(q.key) && out.length < 5) { seen.add(q.key); out.push(q) } }
-  dueKeys().slice(0, state.miniBack ? 1 : 2).forEach(k => add(questionFromKey(k)))
+  dueQuestions(state.miniBack ? 1 : 2).forEach(add)
   const idx = currentStageIndex(), st = state.miniBack && idx > 0 ? STAGES[idx - 1] : STAGES[idx]
   buildStageQuiz(st, wrong).forEach(add)
   const ms = progress.master || {}
@@ -523,7 +540,7 @@ function hanamaruSVG() {
 // 퀴즈를 풀고 있는 중인지 (나갈 때 물어본다)
 function quizBusy() {
   const qz = state.quiz
-  return state.view === 'quiz' && qz && qz.list.length && qz.i > 0 && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
+  return state.view === 'quiz' && qz && (qz.i > 0 || qz.picked !== null || qz.built.length > 0) && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
 const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori', 'lesson', 'bookreview']
 function confirmQuizExit() {
@@ -543,9 +560,13 @@ function openPane() {
   if (history.state && history.state.pane) return
   history.pushState({ v: state.view, pane: 1 }, '')
 }
+const overlayHistory = new WeakMap()
 const STUDY = { study: '', sori: '발음 공식', cards: '단어·한자', conj: '단어·한자', kanji: '단어·한자', grammar: '문법', talk: '회화' }
 function go(view, fromHistory) {
-  if (view !== state.view && quizBusy() && !confirmQuizExit()) { if (fromHistory) history.pushState(state.view === 'quiz' && state.subAt ? state.subAt : state.view === 'quiz' && state.quizTab === 'free' ? { v: 'quiz', free: 1 } : { v: state.view }, ''); return }
+  if (view !== state.view && quizBusy() && !confirmQuizExit()) {
+    if (fromHistory) history.pushState(state.subAt || { v: 'quiz', ...(view === 'book' ? { bookQuiz: true } : state.quizTab === 'free' ? { free: 1 } : {}) }, '')
+    return
+  }
   if (!fromHistory && view !== state.view) history[history.state && (history.state.sub || history.state.pane || history.state.free) ? 'replaceState' : 'pushState']({ v: view }, '')
   if (view !== state.view) state.grammarOpen = null
   state.view = view
@@ -568,9 +589,9 @@ function go(view, fromHistory) {
 try { history.replaceState({ v: 'home' }, '') } catch { /* 무시 */ }
 window.addEventListener('popstate', e => {
   const guide = document.getElementById('app-guide')
-  if (guide?.open) { guide.close(); history.pushState({ v: state.view }, ''); return }
+  if (guide?.open) { guide.close(); history.pushState(overlayHistory.get(guide), ''); return }
   const overlay = document.querySelector('.rcover, #soundpanel')
-  if (overlay) { overlay.remove(); history.pushState({ v: state.view }, ''); return }
+  if (overlay) { overlay.remove(); history.pushState(overlayHistory.get(overlay), ''); return }
   if (state.skipPop) { state.skipPop = false; return }
   const s = e.state || { v: 'home' }
   // 이미 나온 수업의 기록은 건너뛴다
@@ -589,6 +610,7 @@ window.addEventListener('popstate', e => {
   if (s.v === state.view && !s.pane && state.view === 'grammar' && state.grammarOpen) { state.grammarOpen = null; render(); return }
   if (s.pane) { state.kanji = null; state.grammarOpen = null; if (s.v === state.view) { history.back(); return } }
   go(s.v, true)
+  if (s.v !== state.view) return
   if (s.free) { state.quizTab = 'free'; newQuiz(); render() }
   if (s.v === 'talk' && s.scene) { state.talkScene = s.scene; render() }
 })
@@ -1467,28 +1489,41 @@ function missionsHTML(t) {
 // 쪽지 시험(간격 반복): 틀린 문제가 1일 · 3일 · 7일 · 30일 뒤에 돌아온다. 자신 있게 틀린 답을 먼저 낸다
 function dueKeys() {
   const rv = progress.review || {}, today = todayStr()
-  return Object.keys(rv).filter(k => rv[k].due <= today && keyAlive(k))
+  return reviewKeys().filter(k => rv[k].due <= today)
     .sort((a, b) => (rv[b].sure ? 1 : 0) - (rv[a].sure ? 1 : 0) || rv[a].due.localeCompare(rv[b].due))
 }
+function dueQuestions(limit) {
+  const questions = []
+  for (const key of dueKeys()) {
+    const q = questionFromKey(key)
+    if (q) questions.push(q)
+    if (questions.length === limit) break
+  }
+  return questions
+}
+function reviewKeys() { return Object.keys(progress.review || {}).filter(keyAlive) }
 // 감수에서 빠진 문제는 쪽지 시험에 내지 않는다
 function keyAlive(k) {
   const p = k.split(':')
   if (/^g[abcfjo]:/.test(k)) { const g = grammarById(p[1]); return !!g && grammarKeys(g).includes(k) }
   if (/^t[wmb]:/.test(k)) return !!talkQ(p[1], p[2])[p[0]]
   if (/^o[mwf]:/.test(k)) return !!onoQ(p[1])[p[0]]
+  if (p[0] === 'hg') return !!hsSplitSource(k)
+  if (p[0] === 'hs') return !!hsTable()[p[1]]?.firm
+  if (p[0] === 'r') return !!KANJI[p[1]]?.examples[p[2]]
+  if (p[0] === 'm') return !!KANJI[p[1]]
   return true
 }
 const REVIEW_GAPS = [1, 3, 7, 30]   // 틀린 뒤 1일, 그다음 맞힐 때마다 3일 · 7일 · 30일
-function sureCount() { return Object.values(progress.review || {}).filter(r => r.sure).length }
 function reviewCardHTML() {
-  const rv = progress.review || {}, all = Object.values(rv), due = dueKeys().length
-  const lv = [all.filter(r => r.step === 0).length, all.filter(r => r.step === 1).length, all.filter(r => r.step >= 2).length], sure = sureCount()
+  const rv = progress.review || {}, all = reviewKeys().map(k => rv[k]), due = dueKeys().length
+  const lv = [all.filter(r => r.step === 0).length, all.filter(r => r.step === 1).length, all.filter(r => r.step >= 2).length], sure = all.filter(r => r.sure).length
   const tomorrow = all.filter(r => r.due === todayStr(1)).length
   return `<div class="panel challenge rvcard${due ? ' due' : ''}"><div class="eyebrow">쪽지 시험${sure ? ` <span class="num">· 잘못 알던 답 ${sure}</span>` : ''}</div>
     <div class="chbig"><b class="num">${due}</b><span>${due ? '오늘 볼 문제' : tomorrow ? `내일 ${tomorrow}문제가 나와요` : '오늘 볼 문제'}</span></div>
     <div class="memlv"><span class="w">미묘 ${lv[0]}</span><span class="m">거의 ${lv[1]}</span><span class="s">확실 ${lv[2]}</span></div>
     <button class="btn pri" data-act="startReview" ${due ? '' : 'disabled'}>${due ? '쪽지 시험 보기' : '오늘은 다 봤어요'}</button>
-    <p class="chnote">틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요. 쪽지 시험에서 네 번 연속 맞히면 복습이 끝나요</p></div>`
+    <p class="chnote">틀린 문제는 다음 날 다시 나와요. 맞힐 때마다 3일, 7일, 30일 뒤에 다시 나오고, 네 번째 정답으로 복습을 마쳐요</p></div>`
 }
 const PASS_LINE = { N5: 80, N4: 90, N3: 95, N2: 90, N1: 100 }
 function mockCardHTML() {
@@ -1565,6 +1600,7 @@ async function showReportCard(schoolId) {
   const url = c.toDataURL('image/png')
   const el = document.createElement('div')
   el.className = 'rcover'
+  overlayHistory.set(el, history.state)
   el.innerHTML = `<div class="rcbox"><img src="${url}" alt="${sc.name} 성적표"><p>그림을 길게 눌러 사진에 저장할 수 있어요</p>
     <div class="actions"><button class="btn pri" data-rc="share">공유하기</button><button class="btn" data-rc="close">닫기</button></div></div>`
   document.body.appendChild(el)
@@ -1806,7 +1842,7 @@ function quizView() {
   if (state.quizMode === 'sound' && state.soundPhase === 'list') return quizHeader() + soundListView()
   if (state.quizMode === 'sound' && state.soundPhase === 'learn') return quizHeader() + soundLearnView()
   if (!qz.t0) qz.t0 = Date.now()
-  if (!qz.list.length && state.quizMode === 'review') return quizHeader() + `<div class="panel"><div class="gempty">${mascot('cheer')}<p>오늘 복습할 문제가 없어요<br>틀린 문제는 1일 · 3일 · 7일 · 30일 뒤에 다시 나와요</p><button class="btn pri" data-go="home">홈으로</button></div></div>`
+  if (!qz.list.length && state.quizMode === 'review') return quizHeader() + `<div class="panel"><div class="gempty">${mascot('cheer')}<p>오늘 볼 쪽지 시험 문제가 없어요</p><button class="btn pri" data-go="home">홈으로</button></div></div>`
   if (!qz.list.length && state.quizMode === 'bookreview') return quizHeader() + `<div class="panel"><p>다시 볼 흐린 읽기가 없어요</p><button class="btn" data-act="openTextbook">교과서 보기</button></div>`
   if (!qz.list.length) return quizHeader() + `
   <div class="panel"><div class="gempty">${mascot('think')}<p>저장한 문법이 아직 없어요.<br><b>문법</b> 메뉴에서 헷갈리는 문법에 <b>☆ 저장</b>을 눌러 보세요</p>
@@ -1861,17 +1897,18 @@ function quizView() {
   const anyNu = q.choices.some(c => c.nu)
   const wrongOf = i => q.choices[i].nu ? whys[i] + (q.choices[i].nu === 3 ? q.wrong : q.nuEnd || q.right) : whys[i] ? `${whys[i]}<br>${q.wrong}` : q.wrong   // 뉘앙스 설명이 있으면 그것과 뜻만 보여 준다
   const wrongText = (real, i) => real && answered ? wrongOf(qz.picked) : i !== undefined ? wrongOf(i) : longWhy && !anyNu ? `${longWhy}<br>${q.wrong}` : q.wrong
-  const feedbackTitle = (good, real) => {
+  const feedbackTitle = (good, real, i) => {
     if (good) return real && qz.sureFixed ? '전에 틀린 문제를 맞혔어요' : '정답이에요'
-    const choice = real ? q.choices[qz.picked] : null
-    if (choice?.nu === 3 && !smallMiss) return '다른 낱말의 읽기예요'
+    const choice = q.choices[real ? qz.picked : i]
+    const small = real ? smallMiss : choice && kindSmall(q, i)
+    if (choice?.nu === 3 && !small) return '다른 낱말의 읽기예요'
     if (choice?.nu === 1) return '말은 되지만 뜻이 달라요'
-    return real && smallMiss ? '읽기가 조금 달라요' : '정답을 확인해요'
+    return small ? '읽기가 조금 달라요' : '정답을 확인해요'
   }
   const fb = (good, real, gi) => `<div class="feedback ${good ? 'good' : 'bad'}${!good && real && qz.sureWrong ? ' sure' : ''}">
     <div class="in">
       ${mascot(good ? 'cheer' : 'sad', 'fmascot')}
-      <div class="ftext"><b>${feedbackTitle(good, real)}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
+      <div class="ftext"><b>${feedbackTitle(good, real, gi)}${good && qz.justMastered ? '<span class="masterpop">★ 다 익힘</span>' : ''}</b><span>${String(good ? (q.right || '') : wrongText(real, gi)).replace(/~(?=[가-힣])/g, '~⁠')}</span>${good ? unsureHTML(real) : `<small class="fnote">${badNote(real)}</small>`}</div>
       <button class="btn pri" data-act="nextQ" ${real ? 'id="nextbtn"' : 'tabindex="-1"'}>${last && !willAgain ? '결과 보기' : '계속'}</button>
     </div>
   </div>`
@@ -2268,7 +2305,7 @@ const ACTIONS = {
   bookLesson(btn) { return startTextbookQuiz('lesson', Number(btn.dataset.lesson)) },
   bookReview() { return startTextbookQuiz('bookreview') },
   bookMeaning(btn) { btn.closest('.book-words').nextElementSibling.textContent = textbookWord(btn.dataset.key)[2]; return true },
-  toMap() { state.quizMode = 'verb'; state.quizTab = 'quest'; state.view = 'quiz'; render(); window.scrollTo(0, 0); return true },
+  toMap() { if (quizBusy() && !confirmQuizExit()) return true; state.quizMode = 'verb'; state.quizTab = 'quest'; state.view = 'quiz'; render(); window.scrollTo(0, 0); return true },
   quizTab(btn) {
     const h = history.state
     if (btn.dataset.tab === 'quest' && h && h.free) { history.back(); return true }
@@ -2569,11 +2606,17 @@ function setVol(kind, v, done) {
     progress.sound = on
   }
   updateTop()
-  if (kind === 'music' && CAN_VOL && bgm) { bgm.volume = v; if (!on) bgm.pause(); else if (bgm.paused && !document.hidden) playBgm() }
+  if (kind === 'music' && !on) stopBgm()
+  if (kind === 'music' && on && !done && CAN_VOL && bgm) {
+    bgm.volume = v
+    if (bgm.paused) playBgm()
+  }
   if (!done) return
   saveProgress()
-  if (kind === 'music') { if (on) { rebuildBgm(); playBgm() } else stopBgm() }
-  else if (on) { stopSfx(); buildSfx(); SFX.tap() }
+  if (on) {
+    if (kind === 'music') { rebuildBgm(); playBgm() }
+    else { stopSfx(); buildSfx(); SFX.tap() }
+  }
 }
 function toggleSoundPanel() {
   const old = document.getElementById('soundpanel')
@@ -2581,6 +2624,7 @@ function toggleSoundPanel() {
   const el = document.createElement('div')
   el.id = 'soundpanel'
   el.className = 'soundpanel'
+  overlayHistory.set(el, history.state)
   el.setAttribute('role', 'dialog')
   el.setAttribute('aria-label', '소리 설정')
   const draw = () => {
@@ -2589,7 +2633,7 @@ function toggleSoundPanel() {
       ${TRACK_LIST.length > 1 ? `<div class="sp-track">
         <select id="tracksel" aria-label="곡 고르기"><option value="all" ${trackMode() === 'all' ? 'selected' : ''}>모든 곡 섞어 듣기</option>${TRACK_LIST.map(i => `<option value="${i}" ${trackMode() === i ? 'selected' : ''}>${TRACKS[i].name} (한 곡 반복)</option>`).join('')}</select>
         <button class="sp-next" data-skip aria-label="다음 곡"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7z M18 5v14"/></svg></button></div>
-        <p class="sp-now">지금 · <b id="nowplaying">${trackNow >= 0 ? TRACKS[trackNow].name : ''}</b></p>` : ''}
+        <p class="sp-now" ${trackNow < 0 ? 'hidden' : ''}>지금 · <b id="nowplaying">${trackNow >= 0 ? TRACKS[trackNow].name : ''}</b></p>` : ''}
       ${volRow('sfx', '효과음')}
       <p class="sp-note">0으로 내리면 꺼져요 · 전체 크기는 폰 음량 버튼으로</p>`
   }
@@ -2652,6 +2696,7 @@ function showAppGuide() {
   preview.inert = true
   const dialog = document.createElement('dialog')
   dialog.id = 'app-guide'
+  overlayHistory.set(dialog, history.state)
   dialog.setAttribute('aria-labelledby', 'app-guide-label')
   dialog.innerHTML = `<div class="guide-shade" aria-hidden="true"></div>
     <div class="guide-spot" aria-hidden="true"></div>

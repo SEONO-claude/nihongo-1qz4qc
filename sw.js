@@ -1,6 +1,6 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v122'
+const VERSION = 'v123'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-2'   // 그림을 바꾸면 숫자를 올린다
@@ -240,10 +240,10 @@ self.addEventListener('activate', event => {
   )
 })
 
-function save(request, res) {
+function save(event, res) {
   if (res.ok || res.type === 'opaque') {
     const copy = res.clone()
-    caches.open(CACHE).then(cache => cache.put(request, copy))
+    event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {}))
   }
   return res
 }
@@ -267,12 +267,17 @@ self.addEventListener('fetch', event => {
   }
   if (sameOrigin) {
     event.respondWith(
-      fetch(req, { cache: 'no-cache' }).then(res => save(req, res))
-        .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')))
+      fetch(req, { cache: 'no-cache' }).then(res => save(event, res))
+        .catch(async () => {
+          const hit = await caches.match(req, { ignoreSearch: true })
+          if (hit) return hit
+          if (req.mode === 'navigate') return (await caches.match('./index.html')) || Response.error()
+          return Response.error()
+        })
     )
   } else {
     event.respondWith(
-      caches.match(req).then(hit => hit || fetch(req).then(res => save(req, res)))
+      caches.match(req).then(hit => hit || fetch(req).then(res => save(event, res)))
     )
   }
 })
