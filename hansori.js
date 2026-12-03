@@ -141,8 +141,8 @@ function makeSplitQuestion(key) {
   if (!sets.length) return null
   const want = Math.floor(Math.random() * 4); sets.sort((a, b) => Math.abs(a.lead - want) - Math.abs(b.lead - want))
   out.length = 0; out.push(...sets[0].l)
-  const others = t.list.filter(y => y !== x).slice(0, 3).map(y => `<span class="nw"><span lang="ja">${y.cs.slice(0, 3).join('·')} ${y.on}</span></span>`).join(' · ')
-  const why = `<span class="hgwhy"><b class="hgans" lang="ja">${cs.join('·')} → ${on}</b><br>같은 「${h}」인데 다른 글자<br>${others}</span>`
+  const others = t.list.filter(y => y !== x).slice(0, 3).map(y => `${hsKH(y.cs.slice(0, 2), h)} → <span lang="ja">${y.on}</span>`).join('<br>')
+  const why = `<span class="hgwhy"><b class="hgans" lang="ja">${cs.join('·')} → ${on}</b><br>${hsKH(cs, h)}<br>같은 「${h}」인데 다른 글자<br>${others}</span>`
   return { key, mode: 'kanji', head: `<div class="gq hgq" lang="ja">${cs.join('·')}</div>`, prompt: `어떤 소리일까요 <span class="dim">· 한자음 ${h}</span>`,
     choices: shuffle([on, ...out.slice(0, 3)].map(html => ({ html, ok: html === on }))), right: why, wrong: why,
     review: `<span class="jp" lang="ja">${cs.join('·')}</span><span class="dim">${h} → ${on}</span>` }
@@ -173,10 +173,12 @@ function hsMean(c, h) {
   const l = KANJI[c].meaning.split(/[·,\/]/).map(x => x.replace(/\(.*?\)/g, '').trim())
   return l.find(x => x.endsWith(h)) || l[0]
 }
+// 한자 옆에 우리 훈음(날 일)을 붙인다
+const hsKH = (cs, h) => cs.map(c => `<span class="nw"><span lang="ja">${c}</span> <small>${hsMean(c, h)}</small></span>`).join(' · ')
 const hsChips = (cs, h, n) => `<span class="hschips">${cs.slice(0, n).map(c => `<span class="hschip"><span lang="ja">${c}</span><small>${hsMean(c, h)}</small></span>`).join('')}</span>`
 function hsCard(t) {
   const row = (x, i) => `<span lang="ja">${x.on}</span> <small>${x.cs.length}자</small> ${hsChips(x.cs, t.h, i ? 4 : 8)}${x.cs.length > (i ? 4 : 8) ? `<small class="hsmore">외 ${x.cs.length - (i ? 4 : 8)}자</small>` : ''}`
-  return `<div class="hscard"><b>${t.h}</b><div><p class="hsmain">${row(t.list[0], 0)}</p>${t.list.slice(1, 3).map(x => `<p>${row(x, 1)}</p>`).join('')}${t.list.length > 3 ? `<p class="hsrest">그 밖의 소리 ${t.list.slice(3).map(x => `<span class="nw"><span lang="ja">${x.on} ${x.cs.slice(0, 3).join('')}</span></span>`).join(' · ')}</p>` : ''}</div><em>${t.n > 1 ? `${t.n}자 중 ${t.k}자` : ''}</em></div>`
+  return `<div class="hscard"><b>${t.h}</b><div><p class="hsmain">${row(t.list[0], 0)}</p>${t.list.slice(1, 3).map(x => `<p>${row(x, 1)}</p>`).join('')}${t.list.length > 3 ? `<p class="hsrest">그 밖의 소리<br>${t.list.slice(3).map(x => `<span lang="ja">${x.on}</span> ${hsKH(x.cs.slice(0, 2), t.h)}`).join('<br>')}</p>` : ''}</div><em>${t.n > 1 ? `${t.n}자 중 ${t.k}자` : ''}</em></div>`
 }
 function hsFind(q, found) {
   const T = hsTable(), hs = [...new Set([...(q || '')].filter(c => /[가-힣]/.test(c)))].slice(0, 4)
@@ -268,7 +270,7 @@ function soriView() {
     <div class="seg seg3">${[['find', '찾기'], ['learn', '배우기'], ['table', '공식표']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="soriTab" data-tab="${k}">${n}</button>`).join('')}</div>`
   if (tab === 'find') return head + `
     <div class="panel hstoday"><div class="eyebrow">오늘의 공식</div><p class="hsbig">${t.h} <i aria-hidden="true">→</i> <span lang="ja">${t.on}</span></p>
-      <p class="hssub">${hsChips(t.list[0].cs, t.h, t.k >= 8 ? 8 : 4)}</p><p class="hint">${t.n}자 중 ${t.k}자가 이 소리예요${t.list[1] ? `. ${t.list[1].cs.slice(0, 3).join('·')} 등은 <span lang="ja">${t.list[1].on}</span>` : ''}</p>
+      <p class="hssub">${hsChips(t.list[0].cs, t.h, t.k >= 8 ? 8 : 4)}</p><p class="hint">${t.n}자 중 ${t.k}자가 이 소리예요${t.list[1] ? `. ${hsKH(t.list[1].cs.slice(0, 3), t.h)} 등은 <span lang="ja">${t.list[1].on}</span>` : ''}</p>
       <div class="actions"><button class="btn pri" data-act="hsAll">공식 10문제</button></div></div>
     <div class="panel hsfind"><div class="soundhead"><h2>한국 소리로 찾기</h2><p>아는 한자음이나 낱말을 한글로 입력해 보세요. 화, 원, 화학, 약속…</p></div>
       <input id="hsq" type="text" inputmode="text" maxlength="6" placeholder="예: 화학" aria-label="한글로 한자음이나 낱말" value="${state.hsq || ''}"><div id="hsout">${hsResult(state.hsq)}</div></div>`
@@ -298,6 +300,6 @@ function hsLearnView() {
   const rows = firm.map(t => `<div class="sndrow hsrow"><span>${t.h}</span>${hsChips(okFirst(t)[0].cs, t.h, 4)}<span class="sndwhy">${t.k / t.n >= 0.7 && okFirst(t)[0] === t.list[0] ? `<span lang="ja">${t.on}</span> ${t.n}자 중 ${t.k}자` : okFirst(t).slice(0, 2).map(x => `<span class="nw"><span lang="ja">${x.on}</span> ${x.cs.length}자</span>`).join(" · ")}</span></div>`)
   return `<div class="panel hslearn"><div class="soundhead"><p>${jaTie(g.tip)}</p><p class="hsrate">이 공식대로 읽는 글자 · ${r.n}자 중 ${r.k}자 (${r.p}%)</p></div>
     <div class="sndlist">${rows.slice(0, 6).join('')}</div>${rows.length > 6 ? `${state.hsMore === state.hsId ? `<div class="hsmorerow"><div class="sndlist">${rows.slice(6).join('')}</div></div>` : ''}<button class="hsmorebtn" data-act="hsMoreRow">${state.hsMore === state.hsId ? '접기' : `음절 ${rows.length - 6}개 더 보기`}</button>` : ''}
-    ${odd.length ? `<p class="chnote soundnote">벗어나는 글자 ${odd.map(([c, h, o]) => `<span class="nw">· <span lang="ja">${c}</span> ${h} <span lang="ja">${o}</span></span>`).join(' ')}</p>` : ''}
+    ${odd.length ? `<p class="chnote soundnote">벗어나는 글자 ${odd.map(([c, h, o]) => `<span class="nw">· <span lang="ja">${c}</span> <small>${hsMean(c, h)}</small> → <span lang="ja">${o}</span></span>`).join(' ')}</p>` : ''}
     <div class="actions hsgo"><button class="btn pri" data-act="hsRun">10문제 풀기</button></div></div>`
 }
