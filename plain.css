@@ -696,3 +696,15 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 .themepick button { height: 44px; border: 0; background: var(--card); color: var(--ink-2); font: 600 15px var(--sans); }
 .themepick button + button { border-left: 1.5px solid var(--edge); }
 .themepick button.on { background: var(--board); color: var(--chalk); }
+
+/* 성적표에서 잠긴 고양이와 상장을 펼치는 글 단추 */
+.quest-more {
+  display: block; min-height: 44px; margin: 4px 0 0; padding: 0;
+  border: 0; background: none; color: var(--ink-2);
+  font: 500 14px/1.4 var(--sans); text-decoration: underline; text-underline-offset: 3px;
+  text-align: left; cursor: pointer;
+}
+:root[data-theme="dark"] .catbox .catcard.locked img { filter: brightness(0) invert(1); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .catbox .catcard.locked img { filter: brightness(0) invert(1); }
+}

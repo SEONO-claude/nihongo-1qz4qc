@@ -543,6 +543,7 @@ function quizBusy() {
   return state.view === 'quiz' && qz && (qz.i > 0 || qz.picked !== null || qz.built.length > 0) && qz.i < qz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free')
 }
 const SPECIAL = ['stage', 'review', 'mock', 'fix', 'place', 'mini', 'sound', 'friend', 'hansori', 'lesson', 'bookreview']
+function showingQuest() { return state.view === 'quiz' && state.quizTab === 'quest' && !SPECIAL.includes(state.quizMode) }
 function confirmQuizExit() {
   return confirm(`여기서 그만둘까요?\n${state.quizMode === 'place' ? '편입 시험은 끝까지 풀어야 기록돼요' : '지금까지 푼 문제는 기록돼요'}`)
 }
@@ -668,6 +669,10 @@ function wrapPhrases(root) {
 }
 
 function render() {
+  if (!showingQuest()) {
+    state.questCatsExpanded = false
+    state.questBadgesExpanded = false
+  }
   const navV = state.view === 'book' ? 'quiz' : state.view in STUDY || (state.view === 'quiz' && ['hansori', 'sound', 'friend'].includes(state.quizMode)) ? 'study' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
@@ -1683,9 +1688,19 @@ function schoolIcon(id) { return SCHOOL_ICON[id] || SCHOOL_ICON.elem }
 const LOCK = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z"/></svg>'
 function starsHTML(n) { return n ? `<span class="gmark g${n}" aria-label="성적 ${gradeOf(n)}">${gradeOf(n)}</span>` : '' }
 
+function questMore(action, expanded, label, remaining, unit = '개') {
+  if (!remaining) return ''
+  return `<button type="button" class="quest-more" data-act="${action}" aria-expanded="${expanded}"${expanded ? ` aria-label="${label} 접기"` : ''}>${expanded ? '접기' : `${label} ${remaining}${unit} · 모두 보기`}</button>`
+}
+
 function questView() {
   const cur = currentStageIndex(), curSt = STAGES[cur], curSc = schoolOf(curSt.school)
   const totalStars = STAGES.reduce((n, s) => n + stageStars(s.id), 0)
+  const lockedCats = CATS.filter(c => !catOpen(c))
+  const visibleCats = state.questCatsExpanded ? CATS : CATS.filter(c => catOpen(c) || c === lockedCats[0])
+  const received = earnedBadges()
+  const lockedBadges = BADGES.filter(b => !progress.badges.includes(b.id))
+  const visibleLockedBadges = state.questBadgesExpanded ? lockedBadges : lockedBadges.slice(0, 3)
   const schools = SCHOOLS.map((s, si) => {
     const first = STAGES.findIndex(x => x.school === s.id)
     const color = `--c:var(--${s.color});--cd:var(--${s.color}-d);--ct:var(--${s.color}-t)`
@@ -1731,13 +1746,15 @@ function questView() {
   ${dueKeys().length ? '' : reviewCardHTML()}
   ${mockCardHTML()}
   <section class="panel catbox">
-    <div class="hd">고양이 친구들<span class="num">${CATS.filter(catOpen).length} / ${CATS.length}</span></div>
+    <div class="hd">고양이 친구들<span class="num">${CATS.length - lockedCats.length} / ${CATS.length}</span></div>
     <p class="cathint">친구를 누르면 단짝이 돼요 · 이름 아래는 그 친구가 자주 헷갈리는 것</p>
-    <div class="cats">${CATS.map(catCard).join('')}</div>
+    <div class="cats">${visibleCats.map(catCard).join('')}</div>
+    ${questMore('questCats', state.questCatsExpanded, '아직 못 만난 친구', lockedCats.length, '명')}
   </section>
   <section class="panel badgebox">
     <div class="hd">상장<span class="num">${progress.badges.length} / ${BADGES.length}</span></div>
-    <div class="badges">${BADGES.map(b => badgeHTML(b, progress.badges.includes(b.id))).join('')}</div>
+    <div class="badges">${received.map(b => badgeHTML(b, true)).join('')}${visibleLockedBadges.map(b => badgeHTML(b, false)).join('')}</div>
+    ${questMore('questBadges', state.questBadgesExpanded, '남은 상장', lockedBadges.length)}
   </section>`
 }
 
@@ -1834,7 +1851,7 @@ function quizHeader() {
 
 // 퀴즈 메뉴: 스테이지를 푸는 중이거나 자유 연습이면 문제 화면, 아니면 퀘스트 지도
 function quizPage() {
-  return SPECIAL.includes(state.quizMode) || state.quizTab === 'free' ? quizView() : questView()
+  return showingQuest() ? questView() : quizView()
 }
 
 // 위쪽 진행 막대 + 연속 정답
@@ -2308,8 +2325,17 @@ function showUnlockHint(button, kind) {
   return true
 }
 
+function toggleQuestMore(button, key) {
+  state[key] = !state[key]
+  render()
+  app.querySelector(`[data-act="${button.dataset.act}"]`).focus({ preventScroll: state[key] })
+  return true
+}
+
 const ACTIONS = {
   appGuide() { showAppGuide(); return true },
+  questCats(btn) { return toggleQuestMore(btn, 'questCatsExpanded') },
+  questBadges(btn) { return toggleQuestMore(btn, 'questBadgesExpanded') },
   prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
   nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
   sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
