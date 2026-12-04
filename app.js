@@ -591,7 +591,9 @@ try { history.replaceState({ v: 'home' }, '') } catch { /* 무시 */ }
 window.addEventListener('popstate', e => {
   const guide = document.getElementById('app-guide')
   if (guide?.open) { guide.close(); history.pushState(overlayHistory.get(guide), ''); return }
-  const overlay = document.querySelector('.rcover, #soundpanel')
+  const soundPanel = document.getElementById('soundpanel')
+  if (soundPanel?.open) { soundPanel.close(); history.pushState(overlayHistory.get(soundPanel), ''); return }
+  const overlay = document.querySelector('.rcover')
   if (overlay) { overlay.remove(); history.pushState(overlayHistory.get(overlay), ''); return }
   if (state.skipPop) { state.skipPop = false; return }
   const s = e.state || { v: 'home' }
@@ -1533,11 +1535,14 @@ const REVIEW_GAPS = [1, 3, 7, 30]   // 틀린 뒤 1일, 그다음 맞힐 때마�
 function reviewCardHTML() {
   const rv = progress.review || {}, all = reviewKeys().map(k => rv[k]), due = dueKeys().length
   const lv = [all.filter(r => r.step === 0).length, all.filter(r => r.step === 1).length, all.filter(r => r.step >= 2).length], sure = all.filter(r => r.sure).length
-  const tomorrow = all.filter(r => r.due === todayStr(1)).length
-  return `<div class="panel challenge rvcard${due ? ' due' : ''}"><div class="eyebrow">쪽지 시험${sure ? ` <span class="num">· 잘못 알던 답 ${sure}</span>` : ''}</div>
-    <div class="chbig"><b class="num">${due}</b><span>${due ? '오늘 볼 문제' : tomorrow ? `내일 ${tomorrow}문제가 나와요` : '오늘 볼 문제'}</span></div>
+  if (!due) {
+    const date = todayStr(1), tomorrow = all.filter(r => r.due === date).length
+    return `<div class="panel challenge rvcard"><p class="rvcard-summary"><b>쪽지 시험</b> · 오늘 볼 문제 없음${tomorrow ? ` · <span>내일 ${tomorrow}문제</span>` : ''} <span>· 미묘 ${lv[0]} · 거의 ${lv[1]} · 확실 ${lv[2]}</span></p></div>`
+  }
+  return `<div class="panel challenge rvcard due"><div class="eyebrow">쪽지 시험${sure ? ` <span class="num">· 잘못 알던 답 ${sure}</span>` : ''}</div>
+    <div class="chbig"><b class="num">${due}</b><span>오늘 볼 문제</span></div>
     <div class="memlv"><span class="w">미묘 ${lv[0]}</span><span class="m">거의 ${lv[1]}</span><span class="s">확실 ${lv[2]}</span></div>
-    <button class="btn pri" data-act="startReview" ${due ? '' : 'disabled'}>${due ? '쪽지 시험 보기' : '오늘은 다 봤어요'}</button>
+    <button class="btn pri" data-act="startReview">쪽지 시험 보기</button>
     <p class="chnote">틀린 문제는 다음 날 다시 나와요. 맞힐 때마다 3일, 7일, 30일 뒤에 다시 나오고, 네 번째 정답으로 복습을 마쳐요</p></div>`
 }
 const PASS_LINE = { N5: 80, N4: 90, N3: 95, N2: 90, N1: 100 }
@@ -1883,6 +1888,7 @@ function quizView() {
   const ok = answered && q.choices[qz.picked].ok
   // 방금 답한 직후 한 번만 반응 움직임을 보인다 (다시 그릴 때는 없음)
   const fresh = answered && qz.fresh === q; if (fresh) qz.fresh = null
+  const entering = qz.entering; qz.entering = false
   const plen = c => [...c.html.replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '')].length
   const maxLen = Math.max(...q.choices.map(plen))
   const isKo = q.choices.some(c => c.ko)
@@ -1947,7 +1953,7 @@ function quizView() {
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
-  <div class="panel qcard${answered ? ' answered' + (ok ? ' right' : ' wrong') : ''}${fresh ? ' fresh' : ''}${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
+  <div class="panel qcard${entering ? ' next-question' : ''}${answered ? ' answered' + (ok ? ' right' : ' wrong') : ''}${fresh ? ' fresh' : ''}${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
     <div class="qhead" style="--qboard:url('${IMAGES.quiz}')">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
@@ -2112,7 +2118,7 @@ function startAgain(qz) {
 function nextAgain(qz) {
   qz.i++; qz.picked = null; qz.built = []
   window.scrollTo(0, 0)
-  if (qz.i < qz.list.length) return
+  if (qz.i < qz.list.length) { qz.entering = true; return }
   qz.again = false
   qz.againTotal = qz.list.length
   qz.list = qz.main; qz.i = qz.list.length
@@ -2395,6 +2401,7 @@ const ACTIONS = {
     const qz = state.quiz
     if (qz.again) return nextAgain(qz)
     qz.i++; qz.picked = null; qz.comboPop = false; qz.built = []; qz.qStart = Date.now()
+    qz.entering = qz.i < qz.list.length
     window.scrollTo(0, 0)
     if (qz.i >= qz.list.length && !qz.counted) {
       qz.counted = true
@@ -2438,7 +2445,7 @@ const ACTIONS = {
       saveProgress()
       addXP(20 + bonus)
       // 성적은 여기서 이미 정해지고 저장됐다. 틀린 문제는 결과를 보기 전에 한 번 더 (중간에 나가도 성적은 남는다)
-      if (startAgain(qz)) { render(); return true }
+      if (startAgain(qz)) { qz.entering = true; render(); return true }
       showQuizDone(qz)
       return true
     }
@@ -2664,12 +2671,11 @@ function setVol(kind, v, done) {
 }
 function toggleSoundPanel() {
   const old = document.getElementById('soundpanel')
-  if (old) { old.remove(); return }
-  const el = document.createElement('div')
+  if (old?.open) { old.close(); return }
+  const el = document.createElement('dialog')
   el.id = 'soundpanel'
   el.className = 'soundpanel'
   overlayHistory.set(el, history.state)
-  el.setAttribute('role', 'dialog')
   el.setAttribute('aria-label', '소리 설정')
   const draw = () => {
     el.innerHTML = `<div class="sp-head"><b>소리 설정</b><button class="sp-close" data-close aria-label="닫기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6 6 18"/></svg></button></div>
@@ -2697,7 +2703,12 @@ function toggleSoundPanel() {
   })
   el.addEventListener('click', e => {
     e.stopPropagation()
-    if (e.target.closest('[data-close]')) { el.remove(); return }
+    if (e.target === el) {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      if (e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom) el.close()
+      return
+    }
+    if (e.target.closest('[data-close]')) { el.close(); return }
     if (e.target.closest('[data-skip]')) { skipTrack(); SFX.tap(); return }
     const m = e.target.closest('[data-mute]')
     if (m) {
@@ -2706,13 +2717,10 @@ function toggleSoundPanel() {
       draw()
     }
   })
+  el.addEventListener('close', () => el.remove())
   document.body.appendChild(el)
+  el.showModal()
 }
-// 창 밖을 누르면 닫는다
-document.addEventListener('click', e => {
-  const p = document.getElementById('soundpanel')
-  if (p && !p.contains(e.target) && !e.target.closest('.soundbtn')) p.remove()
-}, true)
 
 // ───── 첫 사용 안내 ─────
 const APP_GUIDE = [

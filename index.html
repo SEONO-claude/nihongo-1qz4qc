@@ -15,7 +15,16 @@
 <meta name="apple-mobile-web-app-title" content="미묘">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#fffaf0">
-<script>try { var t = localStorage.getItem('miyo-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t } catch (e) {}</script>
+<script>
+(() => {
+  let theme
+  try { theme = localStorage.getItem('miyo-theme') } catch {}
+  const manual = theme === 'light' || theme === 'dark'
+  if (manual) document.documentElement.dataset.theme = theme
+  const dark = manual ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#211b17' : '#fffaf0'
+})()
+</script>
 <link rel="stylesheet" href="fonts/jua.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="plain.css">
