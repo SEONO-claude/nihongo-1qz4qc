@@ -480,13 +480,12 @@ function buildMini(wrong) {
 const ICONS = {
   left: 'm15 18-6-6 6-6', right: 'm9 18 6-6-6-6',
   lock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
-  sound: 'M11 5 6 9H2v6h4l5 4V5Z M15.5 8.5a5 5 0 0 1 0 7 M19 5a10 10 0 0 1 0 14',
-  mute: 'M11 5 6 9H2v6h4l5 4V5Z M22 9l-6 6 M16 9l6 6',
-  music: 'M9 18V5l12-2v13 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
-  musicOff: 'M9 18V5l12-2v13 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M3 3l18 18',
 }
 function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`
+}
+function schoolSoundIcon(kind) {
+  return `<svg class="school-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#school-icon-${kind === 'music' ? 'music' : 'sound'}"/><path class="school-icon-slash" d="M3 3l18 18"/></svg>`
 }
 
 // ruby 짝 → 한 줄 HTML (표, 보기, 예문용)
@@ -704,7 +703,7 @@ function updateTop() {
   if (xp) xp.innerHTML = `오늘 <b class="num">${todayStats().solved}</b>문제`
   for (const [act, on, name] of [['music', progress.music, '배경음악'], ['sound', progress.sound, '효과음']]) {
     document.querySelectorAll(`.soundbtn[data-act="${act}"]`).forEach(b => {
-      b.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[act === 'music' ? (on ? 'music' : 'musicOff') : (on ? 'sound' : 'mute')]}"/></svg>`
+      if (!b.firstElementChild) b.innerHTML = schoolSoundIcon(act)
       b.setAttribute('aria-label', `${name} ${on ? '끄기' : '켜기'}`)
       b.setAttribute('aria-pressed', String(!!on))
       b.classList.toggle('off', !on)
@@ -2635,15 +2634,11 @@ document.addEventListener('change', e => {
 let offlineReady = false
 
 // ───── 소리 설정: 배경음악·효과음 음량을 따로 ─────
-const VOL_ICON = {
-  music: on => ICONS[on ? 'music' : 'musicOff'],
-  sfx: on => ICONS[on ? 'sound' : 'mute'],
-}
 function volNow(kind) { return kind === 'music' ? (progress.music ? progress.musicVol ?? 1 : 0) : (progress.sound ? progress.sfxVol ?? 1 : 0) }
 function volRow(kind, label) {
   const v = Math.round(volNow(kind) * 100)
   return `<div class="sp-row" data-kind="${kind}">
-    <button class="sp-mute" data-mute="${kind}" aria-label="${label} ${v ? '끄기' : '켜기'}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${VOL_ICON[kind](v > 0)}"/></svg></button>
+    <button class="sp-mute${v ? '' : ' off'}" data-mute="${kind}" aria-label="${label} ${v ? '끄기' : '켜기'}">${schoolSoundIcon(kind)}</button>
     <label class="sp-name" for="vol-${kind}">${label}</label>
     <input id="vol-${kind}" type="range" min="0" max="100" step="5" value="${v}" style="--v:${v}%">
     <span class="sp-val num">${v}</span></div>`
@@ -2694,7 +2689,9 @@ function toggleSoundPanel() {
     row.querySelector('.sp-val').textContent = v
     r.style.setProperty('--v', v + '%')
     setVol(row.dataset.kind, v / 100, false)
-    row.querySelector('.sp-mute path').setAttribute('d', VOL_ICON[row.dataset.kind](v > 0))
+    const mute = row.querySelector('.sp-mute')
+    mute.classList.toggle('off', !v)
+    mute.setAttribute('aria-label', `${row.querySelector('.sp-name').textContent} ${v ? '끄기' : '켜기'}`)
   })
   el.addEventListener('change', e => {
     if (e.target.id === 'tracksel') { chooseTrack(e.target.value === 'all' ? 'all' : Number(e.target.value)); return }
