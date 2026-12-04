@@ -285,19 +285,19 @@ h1, .board h1, .eyebrow, .panel .hd, .panel > .eyebrow, .stagename b, .schoolhd 
 .tabbar button { font-size: 14px; }
 .tabbar button.on {
   color: var(--tab-board-ink, var(--board));
-  --school-icon-fill: color-mix(in srgb, currentColor 20%, transparent);
+  --school-icon-fill: color-mix(in srgb, currentColor var(--tab-board-fill, 20%), transparent);
 }
 .school-icon-defs { position: absolute; }
 :is(.tabbar, .topright, .sndbtns, .sp-mute) .school-icon {
   width: 24px; height: 24px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.school-icon-slash { display: none; }
-.off .school-icon-slash { display: inline; }
+.school-icon-off, .off .school-icon-on { display: none; }
+.off .school-icon-off { display: inline; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --tab-board-ink: color-mix(in srgb, var(--board) 45%, var(--chalk)); }
+  :root:not([data-theme="light"]) { --tab-board-ink: var(--ok-b); --tab-board-fill: 38%; }
 }
-:root[data-theme="dark"] { --tab-board-ink: color-mix(in srgb, var(--board) 45%, var(--chalk)); }
+:root[data-theme="dark"] { --tab-board-ink: var(--ok-b); --tab-board-fill: 38%; }
 main { padding-top: 8px; }
 
 /* 홈: 오늘의 공부를 한 장에 담는다. */

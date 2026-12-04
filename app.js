@@ -485,7 +485,10 @@ function icon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`
 }
 function schoolSoundIcon(kind) {
-  return `<svg class="school-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#school-icon-${kind === 'music' ? 'music' : 'sound'}"/><path class="school-icon-slash" d="M3 3l18 18"/></svg>`
+  const music = kind === 'music'
+  const marks = music ? '<path class="school-icon-off" d="M3 3l18 18"/>'
+    : '<path class="school-icon-on" d="M15.5 9a4.25 4.25 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12"/><path class="school-icon-off" d="m16 9 5 6m0-6-5 6"/>'
+  return `<svg class="school-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#school-icon-${music ? 'music' : 'sound'}"/>${marks}</svg>`
 }
 
 // ruby 짝 → 한 줄 HTML (표, 보기, 예문용)
