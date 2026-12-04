@@ -785,6 +785,36 @@ function homeClassroom(stageIndex) {
   return HOME_CLASSROOMS[(terms - 1) % HOME_CLASSROOMS.length]
 }
 
+// 다음 목표: 지금 학기를 통과하면 무엇이 열리는지 (v125부터 성적표에 둔다)
+function nextGoalHTML() {
+  const stage = currentStageIndex(), nextSt = STAGES[stage]
+  const textbookTerm = nextSt.id === 'e1', book = textbookTerm ? textbookCounts() : null
+  const bookLine = book ? `교과서 ${book.read} / ${TEXTBOOK_KEYS.length} · 확실 ${book.sure}` : ''
+  const allClear = STAGES.every(x => stageCleared(x.id))
+  const after = STAGES[stage + 1]
+  const prizeCat = CATS.find(c => c.at === nextSt.id)
+  const prizes = after && !allClear ? [{ kind: 'stage', label: `${schoolOf(after.school).name} ${after.name}` }, ...(prizeCat ? [{ kind: 'cat', label: `새 친구 고양이` }] : []), ...unlocksAt(after.id)] : []
+  return allClear ? '' : `
+  <div class="panel nextgoal">
+    <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
+    <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
+      <div><b>${textbookTerm ? '1학년 1학기 교과서' : `${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기`}</b><small>${bookLine || `${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과`}</small></div></div>
+    ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
+  </div>`
+
+}
+// 화면 밝기: 자동(휴대폰 설정), 밝게, 어둡게. 처음 그리기 전 index.html에서도 같은 값을 적용한다
+const THEME_NAME = { auto: '자동', light: '밝게', dark: '어둡게' }
+function themePref() { try { const v = localStorage.getItem('miyo-theme'); return v === 'light' || v === 'dark' ? v : 'auto' } catch { return 'auto' } }
+function applyTheme() {
+  const v = themePref(), root = document.documentElement
+  if (v === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = v
+  const dark = v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#211b17' : '#fffaf0')
+}
+function setTheme(v) { try { if (v === 'auto') localStorage.removeItem('miyo-theme'); else localStorage.setItem('miyo-theme', v) } catch { /* 저장이 막힌 브라우저 */ } applyTheme() }
+applyTheme()
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme)
 function homeView() {
   const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
   const weekday = new Date().toLocaleDateString('ko-KR', { weekday: 'long' })
@@ -799,18 +829,6 @@ function homeView() {
   const allClear = STAGES.every(x => stageCleared(x.id))
   const lead = allClear ? `졸업 뒤 목표 · 다 익힌 문법 ★ ${masterCount('g:')} / ${GRAMMAR.length}`
     : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
-
-  // 다음 목표: 지금 스테이지를 통과하면 무엇이 열리는지
-  const after = STAGES[stage + 1]
-  const prizeCat = CATS.find(c => c.at === nextSt.id)
-  const prizes = after && !allClear ? [{ kind: 'stage', label: `${schoolOf(after.school).name} ${after.name}` }, ...(prizeCat ? [{ kind: 'cat', label: `새 친구 고양이` }] : []), ...unlocksAt(after.id)] : []
-  const nextGoal = allClear ? '' : `
-  <div class="panel nextgoal">
-    <div class="eyebrow">다음 목표 <span class="num">· 성적표 ${clearedCount()} / ${STAGES.length}칸</span></div>
-    <div class="ngmain"><span class="smark">${schoolIcon(nextSt.school)}</span>
-      <div><b>${textbookTerm ? '1학년 1학기 교과서' : `${schoolOf(nextSt.school).name} ${nextSt.name} 통과하기`}</b><small>${bookLine || `${stageSize(nextSt)}문제 중 ${passNeed(nextSt)}개 이상 맞히면 통과`}</small></div></div>
-    ${prizes.length ? `<div class="ngprize"><span>통과하면 열려요</span>${prizes.map(u => `<span class="ktag ${u.kind}">${u.label}</span>`).join('')}</div>` : ''}
-  </div>`
 
   const away = daysAway(), dueN = dueKeys().length
   const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
@@ -841,17 +859,7 @@ function homeView() {
     <button class="btn pri" data-act="startMini" data-back="1">다시 시작 · 5문제</button></div>` : ''}
   ${dueN ? reviewCardHTML() : ''}
   ${correctionCardHTML()}
-  ${missionsHTML(t)}
-  ${soriCardHTML()}
-  <div class="corkboard">
-  ${growthHTML(false)}
-  ${nextGoal}
-  <div class="homegrid">${dueN ? '' : reviewCardHTML()}${mockCardHTML()}</div>
-  <div class="panel">
-    <button class="hd hdlink" data-go="me">나의 기록<span>전체 보기 ›</span></button>
-  </div>
-  </div>
-  ${offlineReady ? '<p class="sub offline">인터넷 없이도 열 수 있어요</p>' : ''}`
+  ${missionsHTML(t)}`
 }
 
 // ───── 내 정보 · 설정 ─────
@@ -896,6 +904,8 @@ function meView() {
   </div>
   <div class="panel melist">
     <div class="hd">설정</div>
+    <div class="merow themerow"><span><b>화면</b><small>밝게·어둡게를 고르면 휴대폰 설정과 상관없이 유지돼요</small></span>
+      <div class="themepick" role="radiogroup" aria-label="화면">${Object.entries(THEME_NAME).map(([k, n]) => `<button role="radio" aria-checked="${themePref() === k}" class="${themePref() === k ? 'on' : ''}" data-act="meTheme" data-theme="${k}">${n}</button>`).join('')}</div></div>
     <button class="merow" data-act="meSound"><span><b>소리</b><small>배경음악 · 효과음 음량, 곡 고르기</small></span><i aria-hidden="true">›</i></button>
     <button class="merow" data-act="appGuide"><span><b>사용 안내</b><small>첫 공부와 아래 메뉴 둘러보기</small></span><i aria-hidden="true">›</i></button>
     <button class="merow" data-go="quiz"><span><b>고양이 친구 · 상장</b><small>성적표 아래에 있어요</small></span><i aria-hidden="true">›</i></button>
@@ -1716,7 +1726,10 @@ function questView() {
   <div class="questhead">${mascot('cheer')}<div><span class="lvchip">${rankName()}</span><h1>나의 성적표</h1>
     <p>성적 수 <b class="num">${gradeCount(3)}</b> · 우 <b class="num">${gradeCount(2)}</b> · 미 <b class="num">${gradeCount(1)}</b> · <span class="nw">상장 <b class="num">${progress.badges.length}</b>/${BADGES.length}</span></p></div></div>
   <div class="questbar"><button class="btn pri" data-act="questContinue">${lessonButtonText(curSt)}</button><button class="btn" data-act="quizTab" data-tab="free">자유 연습</button></div>
+  ${nextGoalHTML()}
   ${schools}
+  ${dueKeys().length ? '' : reviewCardHTML()}
+  ${mockCardHTML()}
   <section class="panel catbox">
     <div class="hd">고양이 친구들<span class="num">${CATS.filter(catOpen).length} / ${CATS.length}</span></div>
     <p class="cathint">친구를 누르면 단짝이 돼요 · 이름 아래는 그 친구가 자주 헷갈리는 것</p>
@@ -2263,6 +2276,7 @@ function studyView() {
     ${card('grammar', '문법', 'N5부터 N1까지', progress.seenGrammar.filter(id => GRAMMAR.some(x => x.id === id)).length, GRAMMAR.length)}
     ${card('talk', '회화', '장면별 대화', Object.keys(progress.talkStamps).length, TALK.length)}
   </div>
+  ${soriCardHTML()}
   <div class="panel melist"><div class="hd">이어서 하기</div>
     ${last ? `<button class="merow" data-go="${last}"><span><b>${STUDY[last]}</b><small>마지막으로 보던 과목</small></span><i aria-hidden="true">›</i></button>` : ''}
     <button class="merow" data-act="hsOpen" data-id="${g.id}"><span><b><span class="fno">공식 ${HS_ORDER.indexOf(g.id) + 1}</span>${jaTag(g.name)}</b><small>다음에 익힐 발음 공식</small></span><i aria-hidden="true">›</i></button></div>`
@@ -2455,6 +2469,7 @@ const ACTIONS = {
     location.reload(); return true
   },
   meSound() { toggleSoundPanel(); return true },
+  meTheme(btn) { setTheme(btn.dataset.theme); render(); return true },
   petCat() {
     const b = buddy(), lines = CAT_LINES[b.id] || CAT_LINES.mike
     let say; do { say = pickOne(lines) } while (lines.length > 1 && say === state.catSay)

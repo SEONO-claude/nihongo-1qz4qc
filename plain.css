@@ -689,3 +689,10 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
   .qcard.fresh .choice, .qcard.fresh .qhead .mascot, .qcard.fresh .fbreal .feedback, .qcard.fresh .fmascot, .view-in { animation: none; }
 }
 .qcard .feedback.good .btn.pri { background: var(--board); border-color: var(--board); color: var(--chalk); }
+
+/* v125 화면 밝기 고르기: 세 칸 중 하나 */
+.melist .themerow { flex-direction: column; align-items: stretch; gap: 10px; }
+.themepick { display: grid; grid-template-columns: repeat(3, 1fr); border: 1.5px solid var(--edge); border-radius: 8px; overflow: hidden; }
+.themepick button { height: 44px; border: 0; background: var(--card); color: var(--ink-2); font: 600 15px var(--sans); }
+.themepick button + button { border-left: 1.5px solid var(--edge); }
+.themepick button.on { background: var(--board); color: var(--chalk); }
