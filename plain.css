@@ -640,3 +640,52 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
   .stgrid .stcard, main .corkboard .panel, .biggrade span, .goals .goal .bar i { animation: none; }
   .stgrid .stcard:active { transform: none; }
 }
+
+/* v124 또렷한 움직임: 튀거나 흔들지 않고, 눈에 보이게. 정답은 칠판 초록, 틀린 것은 빨간 펜 */
+:root { --ok-t: #e3f1e8; --ok-b: #2f6a50; --ok-ink: #1f4a37; --ng-t: #fbe5e0; --ng-b: #d0392a; --ng-ink: #a42a1d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ok-t: #1f3a2d; --ok-b: #5fae86; --ok-ink: #a9e0c3; --ng-t: #3e2420; --ng-b: #e0644f; --ng-ink: #ff9a86; } }
+:root[data-theme="dark"] { --ok-t: #1f3a2d; --ok-b: #5fae86; --ok-ink: #a9e0c3; --ng-t: #3e2420; --ng-b: #e0644f; --ng-ink: #ff9a86; }
+
+/* 누르는 느낌: 살짝 들어가고 바탕이 짙어진다 */
+.qcard .choice, .opiece, .btn { transition: transform 110ms var(--ease), background-color 180ms var(--ease), border-color 180ms var(--ease), opacity 240ms var(--ease); }
+.qcard .choice:active:not(:disabled), .opiece:active:not(:disabled) { transform: scale(.96); background: var(--raised); }
+.btn:active:not(:disabled) { transform: scale(.96); }
+
+/* 답한 뒤: 정답 칸은 초록으로 채워지고, 고른 오답 칸은 빨갛게, 나머지는 물러난다 */
+.qcard .choice.ok { background: var(--ok-t); border-color: var(--ok-b); color: var(--ok-ink); border-width: 2px; }
+.qcard .choice.miss { background: var(--ng-t); border-color: var(--ng-b); color: var(--ng-ink); border-width: 2px; text-decoration-color: var(--ng-b); text-decoration-thickness: 2px; }
+.qcard.answered .choice:not(.ok):not(.miss) { opacity: .55; }
+.qcard .maru { stroke-width: 3.2; }
+.qcard .maru path { animation: none; stroke-dashoffset: 0; }
+.qcard.fresh .maru path { stroke-dashoffset: 1; animation: draw 480ms cubic-bezier(.6, 0, .3, 1) 60ms forwards; }
+.qcard.fresh .choice.ok, .qcard.fresh .choice.miss { animation: fillIn 260ms var(--ease) both; }
+.qcard.fresh .choice:not(.ok):not(.miss) { animation: fadeBack 300ms var(--ease) both; }
+
+/* 짝꿍 고양이의 반응: 맞히면 고개를 들고, 틀리면 고개를 숙였다 돌아온다 */
+.qcard.fresh.right .qhead .mascot { animation: catYes 520ms cubic-bezier(.3, .7, .3, 1) both, catBreathe 3.6s ease-in-out 520ms infinite; }
+.qcard.fresh.wrong .qhead .mascot { animation: catNo 620ms var(--ease) both, catBreathe 3.6s ease-in-out 620ms infinite; }
+
+/* 해설: 동그라미가 그려진 뒤 아래에서 올라온다 */
+.qcard .feedback { animation: none; }
+.qcard.fresh .fbreal .feedback { animation: sheetRise 340ms cubic-bezier(.2, .8, .3, 1) 180ms both; }
+.qcard .feedback.good { border-top-color: var(--ok-b) !important; }
+.qcard .feedback.bad { border-top-color: var(--ng-b) !important; }
+.qcard .feedback.good .ftext b { color: var(--ok-ink); }
+.qcard .feedback.bad .ftext b { color: var(--ng-ink); }
+.qcard.fresh .fmascot { animation: viewIn 360ms var(--ease) 260ms both; }
+
+/* 화면을 옮길 때 조금 더 분명하게 */
+.view-in { animation: viewRise 340ms cubic-bezier(.2, .8, .3, 1) both; }
+
+@keyframes fillIn { from { background-color: var(--card); border-color: var(--edge); } }
+@keyframes fadeBack { from { opacity: 1; } to { opacity: .55; } }
+@keyframes catYes { 0% { transform: none; } 45% { transform: translateY(-7%) rotate(-3deg); } 100% { transform: none; } }
+@keyframes catNo { 0% { transform: none; } 40% { transform: translateY(5%) rotate(4deg); } 100% { transform: none; } }
+@keyframes sheetRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes viewRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .qcard .choice, .opiece, .btn { transition: none; }
+  .qcard.fresh .maru path { animation: none; stroke-dashoffset: 0; }
+  .qcard.fresh .choice, .qcard.fresh .qhead .mascot, .qcard.fresh .fbreal .feedback, .qcard.fresh .fmascot, .view-in { animation: none; }
+}
+.qcard .feedback.good .btn.pri { background: var(--board); border-color: var(--board); color: var(--chalk); }

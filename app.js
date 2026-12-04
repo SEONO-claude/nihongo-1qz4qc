@@ -1851,6 +1851,8 @@ function quizView() {
   const q = qz.list[qz.i]
   const answered = qz.picked !== null
   const ok = answered && q.choices[qz.picked].ok
+  // 방금 답한 직후 한 번만 반응 움직임을 보인다 (다시 그릴 때는 없음)
+  const fresh = answered && qz.fresh === q; if (fresh) qz.fresh = null
   const plen = c => [...c.html.replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '')].length
   const maxLen = Math.max(...q.choices.map(plen))
   const isKo = q.choices.some(c => c.ko)
@@ -1915,7 +1917,7 @@ function quizView() {
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
   return quizHeader() + quizTop(qz) + `
-  <div class="panel qcard${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
+  <div class="panel qcard${answered ? ' answered' + (ok ? ' right' : ' wrong') : ''}${fresh ? ' fresh' : ''}${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
     <div class="qhead" style="--qboard:url('${IMAGES.quiz}')">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
@@ -2236,6 +2238,7 @@ function pick(i) {
   const gain = ok ? (qz.combo >= 3 ? 15 : 10) : 0
   if (placement) (qz.placeAnswers || (qz.placeAnswers = [])).push({ q, ok, fast, at, gain })
   else { recordQuizAnswer(qz, q, ok, fast, at); saveProgress() }
+  qz.fresh = q
   render()
   if (ok) {
     qz.xp += gain
