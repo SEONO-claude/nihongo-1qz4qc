@@ -1,6 +1,6 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v131'
+const VERSION = 'v132'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-2'   // 그림을 바꾸면 숫자를 올린다
@@ -8,6 +8,7 @@ const AUDIO_CACHE = 'nihongo-audio-6'   // 소리 파일을 바꾸면 숫자를 
 const FILES = [
   './',
   './index.html',
+  './sw.js',
   './fonts/jua.css',
   './fonts/jua/latin.woff2',
   './style.css',
@@ -224,60 +225,63 @@ const FILES = [
   './audio/sfx-incorrect.wav',
 ]
 
-self.addEventListener('install', event => {
-  const keep = (name, dir) => caches.open(name).then(c => Promise.all(FILES.filter(f => f.includes(dir)).map(f => c.match(f).then(hit => hit || c.add(new Request(f, { cache: 'reload' }))))))
-  event.waitUntil(Promise.all([
-    caches.open(CACHE).then(c => c.addAll(FILES.filter(f => !f.includes('/audio/') && !f.includes('/images/')).map(f => new Request(f, { cache: 'reload' })))),
-    keep(AUDIO_CACHE, '/audio/'), keep(IMG_CACHE, '/images/')
-  ]).then(() => self.skipWaiting()))
-})
+// 학생증 화면도 이 파일을 읽는다. 오프라인 처리는 서비스 워커에서만 등록한다.
+if (typeof self !== 'undefined' && typeof window === 'undefined') {
+  self.addEventListener('install', event => {
+    const keep = (name, dir) => caches.open(name).then(c => Promise.all(FILES.filter(f => f.includes(dir)).map(f => c.match(f).then(hit => hit || c.add(new Request(f, { cache: 'reload' }))))))
+    event.waitUntil(Promise.all([
+      caches.open(CACHE).then(c => c.addAll(FILES.filter(f => !f.includes('/audio/') && !f.includes('/images/')).map(f => new Request(f, { cache: 'reload' })))),
+      keep(AUDIO_CACHE, '/audio/'), keep(IMG_CACHE, '/images/')
+    ]).then(() => self.skipWaiting()))
+  })
 
-self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('nihongo-') && k !== CACHE && k !== FONT_CACHE && k !== AUDIO_CACHE && k !== IMG_CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  )
-})
+  self.addEventListener('activate', event => {
+    event.waitUntil(
+      caches.keys()
+        .then(keys => Promise.all(keys.filter(k => k.startsWith('nihongo-') && k !== CACHE && k !== FONT_CACHE && k !== AUDIO_CACHE && k !== IMG_CACHE).map(k => caches.delete(k))))
+        .then(() => self.clients.claim())
+    )
+  })
 
-function save(event, res) {
-  if (res.ok || res.type === 'opaque') {
-    const copy = res.clone()
-    event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {}))
+  function save(event, res) {
+    if (res.ok || res.type === 'opaque') {
+      const copy = res.clone()
+      event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {}))
+    }
+    return res
   }
-  return res
+
+  // 앱 파일: 인터넷이 되면 새 파일을 받아 저장하고, 안 되면(비행기 안) 저장해 둔 파일을 쓴다
+  // 웹 글꼴: 저장해 둔 것을 먼저 쓴다
+  self.addEventListener('fetch', event => {
+    const req = event.request
+    if (req.method !== 'GET') return
+    const url = new URL(req.url)
+    const sameOrigin = url.origin === self.location.origin
+    // 글꼴 조각은 바뀌지 않으니 저장해 둔 것을 바로 쓴다 (앱을 열 때 글자가 바뀌어 보이지 않게)
+    if (sameOrigin && url.pathname.includes('/fonts/') && url.pathname.endsWith('.woff2')) {
+      event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok) { const c = res.clone(); caches.open(FONT_CACHE).then(f => f.put(req, c)) } return res })))
+      return
+    }
+    const media = url.pathname.includes('/audio/') ? AUDIO_CACHE : url.pathname.includes('/images/') ? IMG_CACHE : ''
+    if (sameOrigin && media) {
+      event.respondWith(caches.open(media).then(c => c.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => { if (res.ok && res.status === 200) c.put(req, res.clone()); return res }))))
+      return
+    }
+    if (sameOrigin) {
+      event.respondWith(
+        fetch(req, { cache: 'no-cache' }).then(res => save(event, res))
+          .catch(async () => {
+            const hit = await caches.match(req, { ignoreSearch: true })
+            if (hit) return hit
+            if (req.mode === 'navigate') return (await caches.match('./index.html')) || Response.error()
+            return Response.error()
+          })
+      )
+    } else {
+      event.respondWith(
+        caches.match(req).then(hit => hit || fetch(req).then(res => save(event, res)))
+      )
+    }
+  })
 }
-
-// 앱 파일: 인터넷이 되면 새 파일을 받아 저장하고, 안 되면(비행기 안) 저장해 둔 파일을 쓴다
-// 웹 글꼴: 저장해 둔 것을 먼저 쓴다
-self.addEventListener('fetch', event => {
-  const req = event.request
-  if (req.method !== 'GET') return
-  const url = new URL(req.url)
-  const sameOrigin = url.origin === self.location.origin
-  // 글꼴 조각은 바뀌지 않으니 저장해 둔 것을 바로 쓴다 (앱을 열 때 글자가 바뀌어 보이지 않게)
-  if (sameOrigin && url.pathname.includes('/fonts/') && url.pathname.endsWith('.woff2')) {
-    event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok) { const c = res.clone(); caches.open(FONT_CACHE).then(f => f.put(req, c)) } return res })))
-    return
-  }
-  const media = url.pathname.includes('/audio/') ? AUDIO_CACHE : url.pathname.includes('/images/') ? IMG_CACHE : ''
-  if (sameOrigin && media) {
-    event.respondWith(caches.open(media).then(c => c.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => { if (res.ok && res.status === 200) c.put(req, res.clone()); return res }))))
-    return
-  }
-  if (sameOrigin) {
-    event.respondWith(
-      fetch(req, { cache: 'no-cache' }).then(res => save(event, res))
-        .catch(async () => {
-          const hit = await caches.match(req, { ignoreSearch: true })
-          if (hit) return hit
-          if (req.mode === 'navigate') return (await caches.match('./index.html')) || Response.error()
-          return Response.error()
-        })
-    )
-  } else {
-    event.respondWith(
-      caches.match(req).then(hit => hit || fetch(req).then(res => save(event, res)))
-    )
-  }
-})

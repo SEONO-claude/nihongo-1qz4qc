@@ -934,7 +934,7 @@ function meView() {
   <div class="panel melist mereset">
     <button class="merow danger" data-act="meReset"><span><b>기록 초기화</b><small>모든 기록을 지우고 처음부터 시작</small></span></button>
   </div>
-  <p class="mever">미묘한 일본어 · 버전 1.0.0</p>`
+  <p class="mever">미묘한 일본어 · 버전 1.0.0${typeof VERSION === 'string' ? ` (${VERSION})` : ''}</p>`
 }
 // 기록 내보내기·가져오기
 async function exportProgress() {
