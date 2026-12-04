@@ -990,8 +990,7 @@ body.quizzing main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 .tabbar svg { width: 26px; height: 26px; }
 main { padding-bottom: calc(124px + env(safe-area-inset-bottom)); }
 body.quizzing main { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-/* 카드의 남는 높이는 해설 아래에 둔다 */
-body.quizzing .qcard { display: flex; flex-direction: column; min-height: calc(100dvh - 222px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body.quizzing .qcard { display: flex; flex-direction: column; }
 /* 정답 알림 자리: 긴 쪽 설명 크기만큼 미리 잡아 두고, 실제 알림을 그 위에 겹쳐 띄운다 */
 .fbslot { flex: none; display: grid; margin: 0 14px 14px; }
 .fbslot > * { grid-area: 1 / 1; }
@@ -1200,7 +1199,6 @@ main[data-view="me"] .bar i { background-color: var(--pri); }
 /* ───── v69 페이블 점검 ───── */
 body.quizzing .top { display: none; }
 body.quizzing main { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
-body.quizzing .qcard { min-height: calc(100dvh - 148px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .bubble { display: grid; }
 .bubble > span { grid-area: 1 / 1; min-width: 0; }
 .bghost { visibility: hidden; }
@@ -1404,10 +1402,8 @@ body:not(.quizzing) .sndbtns { display: none; }
 .oswap > * { grid-area: 1 / 1; min-width: 0; }
 .oswap > .fbslot { align-self: start; pointer-events: none; }
 .oswap.oend > .fbslot { pointer-events: auto; }
-.oswap.oend > .otools { visibility: hidden; }
+.oswap.oend > .otools { display: none; }
 .oswap > .quietnote { align-self: end; margin-bottom: 4px; }
-/* ───── v85 자유 연습: 위쪽 두 줄만큼 카드를 줄인다 ───── */
-body.quizzing .quizbar ~ .qcard { min-height: calc(100dvh - 197px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .soundnote:last-child { padding-bottom: 16px; }
 /* ───── v86 전체 변화표: 동사마다 두 줄 두 칸 (옆으로 밀지 않는다) ───── */
 .tablewrap:has(.alltable) { overflow: visible; }

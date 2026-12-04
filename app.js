@@ -2164,8 +2164,7 @@ function fitQuestion() {
   qz.fitAt = cur
   // 낱말 덩어리가 한 줄에 안 들어가면 보기 글자를 조금 줄인다
   if ([...card.querySelectorAll('.choice .bs')].some(b => b.getClientRects().length && b.offsetHeight > 1.6 * parseFloat(getComputedStyle(b).lineHeight))) { qz.smallAt = cur; card.classList.add('smallch') }
-  // 카드의 최소 높이(빈 공간)는 빼고 내용만 잰다
-  const over = () => { card.style.minHeight = '0'; const o = card.getBoundingClientRect().bottom + window.scrollY + 25 > innerHeight; card.style.minHeight = ''; return o }
+  const over = () => card.getBoundingClientRect().bottom + window.scrollY + 25 > innerHeight
   if (over()) { qz.tightAt = cur; qz.tightMore = qz.tightMost = false; card.classList.add('tight') }
   // 그래도 넘치면 한 단계 더 줄인다 (답할 때 화면이 밀리지 않게)
   if (qz.tightAt === cur && over()) { qz.tightMore = true; card.classList.add('tighter') }
