@@ -125,7 +125,7 @@ function resumeSfx() {
   } catch { /* 다음 입력에서 다시 시도 */ }
 }
 
-function playSfx(name) {
+function playSfx(name, rate = 1) {
   if (!canPlaySfx()) return
   const resumed = resumeSfx(), epoch = sfxEpoch
   if (!sfxVolume) return
@@ -133,6 +133,7 @@ function playSfx(name) {
     if (!buffer || !canPlaySfx() || epoch !== sfxEpoch || sfxContext.state !== 'running') return
     const source = sfxContext.createBufferSource()
     source.buffer = buffer
+    source.playbackRate.value = rate
     source.connect(sfxVolume)
     source.onended = () => { if (sfxVoices.delete(source)) source.disconnect() }
     try { source.start(); sfxVoices.add(source) } catch { source.disconnect() }
@@ -149,7 +150,15 @@ function playSfx(name) {
 const SFX = Object.fromEntries(SFX_NAMES.map(name => [name, () => playSfx(name)]))
 
 function playAnswerSfx(ok, streak) {
-  SFX[ok ? streakSound(streak) || 'correct' : 'incorrect']()
+  const special = ok && streakSound(streak)
+  if (special) SFX[special]()
+  else if (ok) playSfx('correct', correctRate(streak))
+  else SFX.incorrect()
+}
+// 연속으로 맞힐수록 정답 소리가 5음계로 한 칸씩 올라간다 (6연속에서 한 옥타브, 그 뒤는 그대로)
+function correctRate(streak) {
+  const step = [0, 2, 4, 7, 9, 12][Math.min(Math.max(streak || 1, 1), 6) - 1]
+  return Math.pow(2, step / 12)
 }
 
 function streakSound(streak) {
