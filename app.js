@@ -6,9 +6,11 @@ function loadProgress() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
     // 예전 오프닝에서 효과음과 함께 저장되던 음악을 자동으로 틀지 않는다.
-    return { ...EMPTY, ...saved, music: !!(saved?.bgmOptIn && saved.music) }
+    const marks = saved?.fixMarks
+    const fixMarks = marks && typeof marks === 'object' && !Array.isArray(marks) ? marks : {}
+    return { ...EMPTY, ...saved, fixMarks, music: !!(saved?.bgmOptIn && saved.music) }
   }
-  catch { return { ...EMPTY } }
+  catch { return { ...EMPTY, fixMarks: {} } }
 }
 function todayStr(offset = 0, at = Date.now()) {
   const d = new Date(at); d.setDate(d.getDate() + offset)
@@ -749,6 +751,7 @@ function render() {
   if (!showingQuest()) {
     state.questCatsExpanded = false
     state.questBadgesExpanded = false
+    state.questFixMarksExpanded = false
   }
   const screen = renderedScreen(), changed = screen !== state.lastView
   const oldSays = app.querySelector('.hero .says')?.textContent
@@ -767,7 +770,7 @@ function render() {
   state.drawnKanji = state.kanji
   state.drawnGrammar = state.grammarOpen
   if (changed && state.lastView) {
-    if (screen.startsWith('result:')) app.querySelectorAll('.done, .done .stat, .levelup, .talkstampwin, .newopen li, .newcat img').forEach(el => el.classList.add('reward-in'))
+    if (screen.startsWith('result:')) app.querySelectorAll('.done, .done .stat, .levelup, .talkstampwin, .newopen li, .newcat img, .fixmarks-earned .repair-stamp').forEach(el => el.classList.add('reward-in'))
     else {
       if (state.view === 'talk' && state.talkScene) app.querySelector('.tlines')?.classList.add('scene-in')
       riseView(true)
@@ -1888,6 +1891,28 @@ function questMore(action, expanded, label, remaining, unit = '개') {
   return `<button type="button" class="quest-more" data-act="${action}" aria-expanded="${expanded}"${expanded ? ` aria-label="${label} 접기"` : ''}>${expanded ? '접기' : `${label} ${remaining}${unit} · 모두 보기`}</button>`
 }
 
+function fixMarkRows(marks, earned = false) {
+  return `<ul class="fixmark-list">${marks.map(([key, mark]) => {
+    const label = questionFromKey(key)?.review || '예전 문제'
+    return `<li class="fixmark-row${mark.sure ? ' special' : ''}">
+      <span class="repair-stamp" aria-hidden="true">고침</span>
+      <span class="fixmark-copy">${label}${earned ? ' <span>고쳤어요</span>' : ''}${mark.sure ? ' <small>특별 자국</small>' : ''}</span>
+    </li>`
+  }).join('')}</ul>`
+}
+
+function fixMarksCard() {
+  const marks = Object.entries(progress.fixMarks).filter(([, mark]) => typeof mark?.on === 'string')
+  const expanded = !!state.questFixMarksExpanded
+  if (expanded) marks.sort((a, b) => b[1].on.localeCompare(a[1].on))
+  return `<section class="panel fixmarks">
+    <button class="fixmarks-toggle" data-act="questFixMarks" aria-expanded="${expanded}" aria-controls="quest-fixmarks-list">
+      <b>고친 자국 <span class="num">${marks.length}개</span></b>${icon('right')}
+    </button>
+    <div id="quest-fixmarks-list"${expanded ? '' : ' hidden'}>${expanded ? (marks.length ? fixMarkRows(marks) : '<p class="fixmarks-empty">쪽지 시험에서 틀렸던 문제를 다른 날 두 번째로 맞히면 자국이 남아요.</p>') : ''}</div>
+  </section>`
+}
+
 function questView() {
   const cur = currentStageIndex(), curSt = STAGES[cur], curSc = schoolOf(curSt.school)
   const totalStars = STAGES.reduce((n, s) => n + stageStars(s.id), 0)
@@ -1939,6 +1964,7 @@ function questView() {
   ${nextGoalHTML()}
   ${schools}
   ${dueKeys().length ? '' : reviewCardHTML()}
+  ${fixMarksCard()}
   ${mockCardHTML()}
   <section class="panel catbox">
     <div class="hd">고양이 친구들<span class="num">${CATS.length - lockedCats.length} / ${CATS.length}</span></div>
@@ -2192,6 +2218,7 @@ function quizDoneView() {
       </div>
     </div>
     ${qz.mock ? mockResultHTML(qz.mock) : ''}
+    ${qz.newFixMarks?.length ? `<section class="fixmarks-earned" aria-label="이번에 받은 고친 자국">${fixMarkRows(qz.newFixMarks, true)}</section>` : ''}
     ${qz.newStamp ? `<div class="talkstampwin"><span class="tstamp big" lang="ja">${qz.newStamp.mark}</span><div><b>${qz.newStamp.name} 도장</b><small>회화 도장 ${Object.keys(progress.talkStamps).length} / ${TALK.length}</small></div></div>` : ''}
     ${state.quizMode === 'talk' && state.talkQuiz !== 'all' && !qz.newStamp && !progress.talkStamps[state.talkQuiz] ? `<p class="locknote">10문제 중 8개 이상 맞히면 회화 도장을 받아요</p>` : ''}
     ${grownHTML(qz)}
@@ -2328,7 +2355,7 @@ function showQuizDone(qz) {
   render()
   const promotion = qz.levelUp && app.querySelector('.levelup.reward-in')
   if (promotion && getComputedStyle(promotion).animationName !== 'none') promotion.addEventListener('animationstart', () => SFX.gradeup(), { once: true })
-  else SFX[qz.levelUp ? 'gradeup' : state.quizMode === 'review' ? 'done' : 'stamp']()
+  else SFX[qz.levelUp ? 'gradeup' : state.quizMode === 'review' && !qz.newFixMarks?.length ? 'done' : 'stamp']()
   if (!['lesson', 'bookreview'].includes(state.quizMode)) confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -2417,6 +2444,13 @@ function isFast(key, ms, record = progress) {
 }
 
 function recentKeys() { return new Set(progress.recentQ || []) }
+function collectFixMark(qz, key, old, date) {
+  if (state.quizMode !== 'review' || old.step !== 1 || Object.hasOwn(progress.fixMarks, key)) return
+  if (old.unsure && !old.sure && !old.wrongBefore && !progress.hist?.[key]?.d) return
+  const mark = { on: date, sure: !!old.sure }
+  progress.fixMarks[key] = mark
+  ;(qz.newFixMarks ||= []).push([key, mark])
+}
 function recordQuizAnswer(qz, q, ok, fast, at) {
   const date = todayStr(0, at), stats = todayStats(date)
   stats.solved++
@@ -2438,6 +2472,7 @@ function recordQuizAnswer(qz, q, ok, fast, at) {
     if (old.sure && !old.fixed) { qz.sureFixed = true; qz.fixedSure = (qz.fixedSure || 0) + 1; progress.fixedSure = (progress.fixedSure || 0) + 1 }
     const r = { ...old, step: old.step + 1, fixed: !!old.sure }
     if (r.step >= REVIEW_GAPS.length) delete rv[q.key]; else rv[q.key] = { ...r, due: todayStr(REVIEW_GAPS[r.step], at) }
+    collectFixMark(qz, q.key, old, date)
   }
   // 고친 답: 틀렸던 문제를 다른 날 다시 맞히면 '이제 맞히는 문제'가 된다 (같은 날 다시 푼 것은 세지 않는다)
   const H = histOf()
@@ -2551,6 +2586,7 @@ const ACTIONS = {
   appGuide() { showAppGuide(); return true },
   questCats(btn) { return toggleQuestMore(btn, 'questCatsExpanded') },
   questBadges(btn) { return toggleQuestMore(btn, 'questBadgesExpanded') },
+  questFixMarks(btn) { return toggleQuestMore(btn, 'questFixMarksExpanded') },
   prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.paper() },
   nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.paper() },
   sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
@@ -2708,7 +2744,11 @@ const ACTIONS = {
     if (!q || qz.picked === null || qz.again || NO_AGAIN.includes(state.quizMode)) return true
     const rv = progress.review || (progress.review = {})
     if (qz.unsure) { if (qz.undo) rv[q.key] = qz.undo; else delete rv[q.key]; qz.undo = null }
-    else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1), unsure: true } }
+    else {
+      qz.undo = rv[q.key] ? { ...rv[q.key] } : null
+      const previousWrong = qz.undo && !qz.undo.unsure ? { wrongBefore: true } : {}
+      rv[q.key] = { ...qz.undo, ...previousWrong, step: 0, due: todayStr(1), unsure: true }
+    }
     qz.unsure = !qz.unsure
     toggleTextbookAnswer(qz, qz.unsure)
     saveProgress()
