@@ -1,10 +1,10 @@
 // 오프라인용 서비스 워커: 앱 파일을 폰에 저장해 두고 인터넷 없이도 연다.
 // 인터넷이 될 때는 항상 새 파일을 받고, 그 사본을 저장해 둔다.
-const VERSION = 'v133'
+const VERSION = 'v134'
 const CACHE = `nihongo-${VERSION}`
 const FONT_CACHE = 'nihongo-fonts-1'   // 글꼴은 버전이 바뀌어도 지우지 않는다
 const IMG_CACHE = 'nihongo-img-2'   // 그림을 바꾸면 숫자를 올린다
-const AUDIO_CACHE = 'nihongo-audio-6'   // 소리 파일을 바꾸면 숫자를 올린다
+const AUDIO_CACHE = 'nihongo-audio-7'   // 소리 파일을 바꾸면 숫자를 올린다
 const FILES = [
   './',
   './index.html',
@@ -223,6 +223,11 @@ const FILES = [
   './audio/sfx-start.wav',
   './audio/sfx-correct.wav',
   './audio/sfx-incorrect.wav',
+  './audio/sfx-streak.wav',
+  './audio/sfx-streak-big.wav',
+  './audio/sfx-swoosh.wav',
+  './audio/sfx-done.wav',
+  './audio/sfx-gradeup.wav',
 ]
 
 // 학생증 화면도 이 파일을 읽는다. 오프라인 처리는 서비스 워커에서만 등록한다.

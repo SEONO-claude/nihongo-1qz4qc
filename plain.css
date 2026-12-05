@@ -84,7 +84,7 @@ main .panel.qcard { border-top: 1px solid var(--line); }
 .practice-submodes button + button { border-left: 1px solid var(--edge); }
 .practice-submodes button[aria-pressed="true"] { background: var(--board); color: var(--chalk); }
 .conj-practice { padding: 12px; }
-.practice-count { margin: 0; color: var(--ink-2); font-size: 13px; text-align: right; }
+.practice-count { display: flex; align-items: center; justify-content: space-between; height: 20px; margin: 0; color: var(--ink-2); font-size: 13px; line-height: 20px; }
 .practice-question { margin: 8px 0 14px; font-size: 18px; line-height: 1.6; }
 .practice-question small { display: block; color: var(--ink-2); font-size: 14px; font-weight: 500; }
 .practice-sentence { line-height: 1.8; font-weight: 600; }
@@ -278,8 +278,7 @@ body.quizzing main .panel.qcard { background: none; }
 .mehead img { display: none; }
 .soundpanel { border-radius: 0; border: 0; border-top: 2px solid var(--rule); background: var(--bg); box-shadow: none; }
 .confetti, .xpfloat { display: none; }
-.view-in { animation: none; }
-#kdetail, .gbody, .combo.pop, .choice.ok, .choice.miss, .done .mascot, .newopen li, .levelup, .newcat img, .talkstampwin { animation: none; }
+#kdetail, .gbody, .combo.pop, .newopen li, .levelup, .newcat, .newcat img, .talkstampwin { animation: none; }
 .hero-mascot { animation: none; }
 /* 다듬기 */
 .kcell.seen::after, .hkrow.seen::after { background: var(--ink); width: 6px; height: 6px; border-radius: 0; }
@@ -539,7 +538,7 @@ body.quizzing main .panel.qcard { background: var(--card); border: 1.5px solid v
 
 /* 결과: 고양이와 함께 받는 채점지 */
 .done { background: var(--sky) !important; margin: 0; padding: 18px 16px 0; align-items: center; border-bottom: 0; }
-.done > .mascot { display: block; width: 190px; height: 190px; margin-bottom: -6px; animation: none; }
+.done > .mascot { display: block; width: 190px; height: 190px; margin-bottom: -6px; }
 .done p { width: calc(100% + 32px); margin: 0 -16px; padding: 14px 16px 4px; border-top: 8px solid var(--desk-d); background: var(--bg); text-align: center; }
 .done .stats { width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; background: var(--bg); border: 0; }
 .done .hanamaru { z-index: 1; }
@@ -687,12 +686,16 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 .qcard .choices .choice { counter-increment: ch; position: relative; }
 .qcard .choices .choice::before { content: counter(ch); position: absolute; left: 7px; top: 5px; font: 600 12px/1 var(--sans); color: var(--ink-3); }
 .qbar { background: color-mix(in srgb, var(--hat) 24%, var(--card)); }
-.qbar i { background: var(--hat); transition: width 400ms var(--ease); }
+.qtop { height: 22px; }
+.qbar i { background: var(--hat); width: var(--to); transition: none; }
+.qbar i.qbar-grow { animation: qbarGrow 280ms var(--ease); }
+.streak-slot { display: inline-block; flex: 0 0 4.5em; width: 4.5em; text-align: center; }
+.streak-slot .combo { display: inline-block; color: var(--ok-ink); font-weight: 700; }
+.combo.pop { animation: streakPop 260ms var(--ease) both; }
+.qcount { color: var(--ink-2); font: 400 14px var(--sans); white-space: nowrap; }
 
 /* v120 움직임: 부드럽게 나타나고, 고양이는 천천히 숨 쉰다. 보기 칸은 움직이지 않는다 */
-.view-in { animation: viewIn 280ms var(--ease) both; }
-.qcard .bubble { animation: bubbleIn 320ms var(--ease) both; transform-origin: left bottom; }
-.qcard .feedback { animation: sheetUp 300ms var(--ease) both; }
+.qcard .bubble.bubble-in { animation: bubbleIn 200ms var(--ease) both; transform-origin: left bottom; }
 .ghero .mascot, .questhead .mascot, .qcard .qhead .mascot, .fixhead .fixcat, .nbcat, .hero .hero-mascot:not(.hop) img, .done > .mascot { animation: catBreathe 3.6s ease-in-out infinite; transform-origin: 50% 92%; }
 .view-in .stgrid .stcard { animation: viewIn 380ms var(--ease) both; }
 .view-in .stgrid .stcard:nth-child(2) { animation-delay: 60ms; } .view-in .stgrid .stcard:nth-child(3) { animation-delay: 120ms; } .view-in .stgrid .stcard:nth-child(4) { animation-delay: 180ms; }
@@ -720,45 +723,102 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 
 /* 누르는 느낌: 살짝 들어가고 바탕이 짙어진다 */
 .qcard .choice, .opiece, .btn { transition: transform 110ms var(--ease), background-color 180ms var(--ease), border-color 180ms var(--ease), opacity 240ms var(--ease); }
-.qcard .choice:active:not(:disabled), .opiece:active:not(:disabled) { transform: scale(.96); background: var(--raised); }
+.qcard .choice:active:not(:disabled), .fixopt:active:not(:disabled) { transform: none; border-bottom-width: 1.5px; background: var(--raised); }
+.opiece:active:not(:disabled) { transform: scale(.96); background: var(--raised); }
 .btn:active:not(:disabled) { transform: scale(.96); }
 
 /* 답한 뒤: 정답 칸은 초록으로 채워지고, 고른 오답 칸은 빨갛게, 나머지는 물러난다 */
-.qcard .choice.ok { background: var(--ok-t); border-color: var(--ok-b); color: var(--ok-ink); box-shadow: inset 0 0 0 1px var(--ok-b); }
-.qcard .choice.miss { background: var(--ng-t); border-color: var(--ng-b); color: var(--ng-ink); box-shadow: inset 0 0 0 1px var(--ng-b); text-decoration-color: var(--ng-b); text-decoration-thickness: 2px; }
+.qcard .choice.ok, .fixcard .fixopt.ok { background: var(--ok-t); border-color: var(--ok-b); color: var(--ok-ink); }
+.qcard .choice.miss, .fixcard .fixopt.miss { background: var(--ng-t); border-color: var(--ng-b); color: var(--ng-ink); }
 .qcard.answered .choice:not(.ok):not(.miss) { opacity: .55; }
 .qcard .maru { stroke-width: 3.2; }
-.qcard .maru path { animation: none; stroke-dashoffset: 0; }
-.qcard.fresh .maru path { stroke-dashoffset: 1; animation: draw 480ms cubic-bezier(.6, 0, .3, 1) 60ms forwards; }
-.qcard.fresh .choice.ok, .qcard.fresh .choice.miss { animation: fillIn 260ms var(--ease) both; }
+.qcard .maru path, .fixcard .maru path, .conj-practice .maru path { animation: none; stroke-dashoffset: 0; }
+.qcard.fresh .maru path { animation: drawMark 300ms var(--ease) 30ms both; }
+.qcard.fresh .choice.ok, .qcard.fresh .choice.miss { animation: fillIn 200ms var(--ease) both; }
+.answer-slash { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; fill: none; stroke: var(--ng-b); stroke-width: 2.4; stroke-linecap: round; pointer-events: none; }
+.answer-slash path { stroke-dasharray: 1; }
+.qcard.fresh .answer-slash path, .fix-right .answer-slash path, .fix-wrong .answer-slash path, .practice-scored .answer-slash path { animation: drawMark 220ms var(--ease) both; }
 .qcard.fresh .choice:not(.ok):not(.miss) { animation: fadeBack 300ms var(--ease) both; }
 
 /* 짝꿍 고양이의 반응: 맞히면 고개를 들고, 틀리면 고개를 숙였다 돌아온다 */
-.qcard.fresh.right .qhead .mascot { animation: catYes 520ms cubic-bezier(.3, .7, .3, 1) both, catBreathe 3.6s ease-in-out 520ms infinite; }
-.qcard.fresh.wrong .qhead .mascot { animation: catNo 620ms var(--ease) both, catBreathe 3.6s ease-in-out 620ms infinite; }
+.qcard.fresh.right .qhead .mascot, .fix-right .fixcat { animation: catYes 320ms var(--ease) both; }
+.qcard.fresh.wrong .qhead .mascot, .fix-wrong .fixcat { animation: catNo 320ms var(--ease) both; }
 
 /* 해설: 동그라미가 그려진 뒤 아래에서 올라온다 */
 .qcard .feedback { animation: none; }
-.qcard.fresh .fbreal .feedback { animation: sheetRise 340ms cubic-bezier(.2, .8, .3, 1) 180ms both; }
+.qcard.tight .fbslot { margin-bottom: 10px; }
+.qcard.fresh .fbreal .feedback { animation: sheetRise 240ms var(--ease) 80ms both; }
 .qcard .feedback.good { border-top-color: var(--ok-b) !important; }
 .qcard .feedback.bad { border-top-color: var(--ng-b) !important; }
 .qcard .feedback.good .ftext b { color: var(--ok-ink); }
 .qcard .feedback.bad .ftext b { color: var(--ng-ink); }
-.qcard.fresh .fmascot { animation: viewIn 360ms var(--ease) 260ms both; }
 
 /* 화면을 옮길 때 조금 더 분명하게 */
-.view-in { animation: viewRise 340ms cubic-bezier(.2, .8, .3, 1) both; }
+.view-in { animation: viewRise 240ms var(--ease) both; }
+.view-in[data-view="home"] { animation-duration: 250ms; }
+.view-in[data-view="talk"] { animation-duration: 220ms; }
+.hero .hero-mascot .says.says-in { animation: saysIn 200ms var(--ease) both; transform-origin: right center; }
+.fixprompts { display: grid; }
+.fixprompts b { grid-area: 1 / 1; }
+.fixprompts b[aria-hidden="true"] { visibility: hidden; }
+:is(.fix-right, .fix-wrong) .fixopt:is(.ok, .miss) { animation: fillIn 200ms var(--ease) both; }
+:is(.fix-right, .fix-wrong) .maru path { animation: drawMark 300ms var(--ease) both; }
+:is(.fix-right, .fix-wrong) .fixdiff { animation: shortRise 200ms var(--ease) both; }
+#kdetail.detail-in { animation: shortRise 220ms var(--ease) both; }
+.gbody.grammar-in { animation: grammarIn 220ms var(--ease) both; }
+.done.reward-in, .levelup.reward-in, .talkstampwin.reward-in, .newopen li.reward-in { animation: shortRise 280ms var(--ease) both; }
+.levelup.reward-in { animation-delay: 180ms; }
+.newcat img.reward-in { animation: rewardCat 350ms var(--ease) 180ms both; }
+/* 오늘의 교정: 왼쪽 정렬 글자만 동그라미로 두른다 */
+.fixopt-label { position: relative; display: inline-block; }
+.fixopt-label .maru { inset: -6px -14px; width: calc(100% + 28px); height: calc(100% + 12px); }
+.done .stat.reward-in { animation: shortRise 220ms var(--ease) both; }
+.done .stat.reward-in:nth-child(2) { animation-delay: 50ms; }
+.done .stat.reward-in:nth-child(3) { animation-delay: 100ms; }
+.done .stat.reward-in:nth-child(4) { animation-delay: 150ms; }
+.tabbar button { transition: color 180ms var(--ease); }
+.tabbar button.on .school-icon { animation: tabSelect 180ms var(--ease) both; }
+.scene-in .tline:nth-child(-n+4) { animation: shortRise 200ms var(--ease) both; }
+.scene-in .tline:nth-child(2) { animation-delay: 40ms; }
+.scene-in .tline:nth-child(3) { animation-delay: 80ms; }
+.scene-in .tline:nth-child(4) { animation-delay: 120ms; }
+.practice-choice { position: relative; }
+.practice-choice-label { display: inline-block; transition: transform 90ms var(--ease); }
+.practice-choice:active:not(:disabled) .practice-choice-label { transform: scale(.98); }
+.practice-scored .practice-choice:is(.ok, .miss) { animation: fillIn 220ms var(--ease) both; }
+.practice-scored .maru path { animation: drawMark 280ms var(--ease) both; }
+.practice-scored .practice-feedback:not(.practice-placeholder) { animation: shortRise 220ms var(--ease) both; }
+.practice-next .practice-question { animation: nextPracticeIn 200ms var(--ease) both; }
 
 @keyframes fillIn { from { background-color: var(--card); border-color: var(--edge); } }
 @keyframes fadeBack { from { opacity: 1; } to { opacity: .55; } }
 @keyframes catYes { 0% { transform: none; } 45% { transform: translateY(-7%) rotate(-3deg); } 100% { transform: none; } }
 @keyframes catNo { 0% { transform: none; } 40% { transform: translateY(5%) rotate(4deg); } 100% { transform: none; } }
-@keyframes sheetRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-@keyframes viewRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes sheetRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes viewRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes shortRise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes grammarIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes nextPracticeIn { from { transform: translateX(10px); } to { transform: none; } }
+@keyframes rewardCat { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes tabSelect { from { transform: scale(.92); } to { transform: none; } }
+@keyframes saysIn { from { opacity: 0; transform: scale(.95); } to { opacity: 1; transform: none; } }
+@keyframes streakPop { 0% { transform: scale(.9); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes qbarGrow { from { width: var(--from); } to { width: var(--to); } }
+@keyframes drawMark { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .qcard .choice, .opiece, .btn { transition: none; }
-  .qcard.fresh .maru path { animation: none; stroke-dashoffset: 0; }
-  .qcard.fresh .choice, .qcard.fresh .qhead .mascot, .qcard.fresh .fbreal .feedback, .qcard.fresh .fmascot, .view-in { animation: none; }
+  .qcard .choice, .opiece, .btn, .tabbar button, .practice-choice-label { transition: none; }
+  .practice-choice:active:not(:disabled) .practice-choice-label { transform: none; }
+  .qcard.fresh .choice, .qcard.fresh .qhead .mascot, .qcard.fresh .fbreal .feedback, .qbar i.qbar-grow,
+  .qcard .bubble.bubble-in, .combo.pop, .view-in, .hero .hero-mascot .says.says-in,
+  .qcard.fresh .maru path, .conj-practice.practice-scored .maru path, .fixcard .maru path,
+  .qcard.fresh .answer-slash path, .fixcard .answer-slash path, .practice-scored .answer-slash path,
+  :is(.fix-right, .fix-wrong) :is(.fixcat, .fixdiff), :is(.fix-right, .fix-wrong) .fixopt:is(.ok, .miss), #kdetail.detail-in, .gbody.grammar-in,
+  .done.reward-in, .done .stat.reward-in, .levelup.reward-in, .talkstampwin.reward-in, .newopen li.reward-in, .newcat img.reward-in,
+  .tabbar button.on .school-icon, .scene-in .tline:nth-child(-n+4), .practice-scored .practice-choice:is(.ok, .miss),
+  .practice-scored .practice-feedback:not(.practice-placeholder), .practice-next .practice-question,
+  .qcard.fresh .choice:is(.ok, .miss), .qcard.fresh .choice:not(.ok):not(.miss), .qcard.fresh:is(.right, .wrong) .qhead .mascot,
+  .view-in .stgrid .stcard, .hanamaru .ring { animation: none !important; }
+  *, *::before, *::after { animation-delay: 0s !important; transition-delay: 0s !important; }
 }
 .qcard .feedback.good .btn.pri { background: var(--board); border-color: var(--board); color: var(--chalk); }
 

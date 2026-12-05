@@ -602,7 +602,7 @@ html.opening, html.opening body { overflow: hidden; }
   font-family: var(--sans);
   user-select: none;
 }
-#opening.out { animation: opWipe 900ms cubic-bezier(.5, 0, .4, 1) forwards; pointer-events: none; }
+#opening.out { animation: opWipe 400ms cubic-bezier(.5, 0, .4, 1) forwards; pointer-events: none; }
 .op-writing {
   position: relative;
   flex: 1;
@@ -1241,7 +1241,7 @@ main[data-view="conj"] .panel table:not(.alltable) td .jp { font-size: 17px; }
 .bubble::before { display: none; }
 /* 채점: 정답은 빨간 동그라미, 오답은 빨간 빗금 */
 .choice.ok { background: var(--card); border-color: var(--ink-3); color: var(--ink); animation: none; }
-.choice.miss, .choice.miss[lang] { background: linear-gradient(to top right, transparent calc(50% - 1.2px), var(--red-ink) calc(50% - 1.2px), var(--red-ink) calc(50% + 1.2px), transparent calc(50% + 1.2px)) no-repeat right 5px top 5px / 15px 15px, var(--raised); border-color: var(--line); color: var(--ink-2); text-decoration: none; animation: none; }
+.choice.miss, .choice.miss[lang] { background: var(--raised); border-color: var(--line); color: var(--ink-2); text-decoration: none; animation: none; }
 /* 해설: 줄 친 공책에 붙인 선생님 메모 */
 .feedback, .feedback.good, .feedback.bad { background: var(--card); border: 1.5px solid var(--line); border-left: 4px double var(--red-ink); border-radius: 3px; box-shadow: none; animation: none; }
 .fbslot .feedback { border-left-width: 4px; }

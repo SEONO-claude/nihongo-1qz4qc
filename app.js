@@ -54,8 +54,8 @@ function addXP(n) {
 }
 
 // ───── 소리 (효과음 · 배경음악) ─────
-// 아이폰은 Web Audio 소리를 무음 모드에서 막지만, 오디오 플레이어(<audio>) 소리는 무음 모드에서도 낸다.
-// 효과음은 짧은 WAV를 미리 읽어 음량을 적용한 뒤 오디오 플레이어로 튼다.
+// 아이폰의 기본 Web Audio는 무음 스위치를 따를 수 있다. 지원 기기에선 기존 재생 세션 설정을 사용한다.
+// 효과음은 Web Audio로 겹쳐 재생하고, 배경음악은 별도 오디오 플레이어를 쓴다.
 
 // 소리 조각(PCM) → WAV 파일. 아이폰 사파리는 재생 중 음량을 바꿀 수 없어서, 음량을 바꾸면 그 크기로 파일을 다시 만든다.
 function wavURL(pcm, rate, gain = 1) {
@@ -68,57 +68,93 @@ function wavURL(pcm, rate, gain = 1) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))
 }
 
-const SFX_NAMES = ['tap', 'paper', 'stamp', 'start', 'correct', 'incorrect']
-const SFX_PCM = {}, SFX_URL = {}, SFX_EL = {}
-let activeSfx = null, sfxGain = null
+const SFX_NAMES = ['tap', 'paper', 'stamp', 'start', 'correct', 'incorrect', 'streak', 'streak-big', 'swoosh', 'done', 'gradeup']
+const SFX_BUFFERS = new Map(), SFX_LOADING = new Map(), sfxVoices = new Set()
+let sfxContext, sfxVolume, sfxEpoch = 0
+
+function canPlaySfx() { return !window.TEST_MUTED && progress.sound && !document.hidden }
+
 function stopSfx() {
-  if (activeSfx) activeSfx.pause()
-  activeSfx = null
+  sfxEpoch++
+  for (const source of sfxVoices) {
+    source.stop()
+    source.disconnect()
+  }
+  sfxVoices.clear()
 }
-// 음량이 달라지면 새 크기로 WAV를 다시 만든다.
-function buildSfx() {
-  const gain = Number.isFinite(progress.sfxVol) ? Math.max(0, Math.min(1, progress.sfxVol)) : 1
-  if (gain === sfxGain || !Object.keys(SFX_PCM).length) return
-  stopSfx()
-  try {
-    for (const [name, { samples, rate }] of Object.entries(SFX_PCM)) {
-      const url = wavURL(samples, rate, gain), old = SFX_URL[name]
-      if (SFX_EL[name]) SFX_EL[name].src = url
-      if (old) URL.revokeObjectURL(old)
-      SFX_URL[name] = url
-    }
-    sfxGain = gain
-  } catch { /* 소리 없이 */ }
+
+function updateSfxVolume() {
+  if (sfxVolume) sfxVolume.gain.value = Number.isFinite(progress.sfxVol) ? Math.max(0, Math.min(1, progress.sfxVol)) : 1
 }
-async function loadSfx(name) {
+
+async function loadSfx(decoder, name) {
   const inline = window.APP_SFX?.[name]
   const bytes = inline ? Uint8Array.from(atob(inline), c => c.charCodeAt(0)).buffer : await fetch(`audio/sfx-${name}.wav`).then(r => {
     if (!r.ok) throw new Error('효과음 파일 없음')
     return r.arrayBuffer()
   })
-  // 배포하는 파일은 메타데이터 없는 16비트 모노 PCM WAV다.
-  const data = new DataView(bytes)
-  if (data.byteLength < 44 || data.getUint32(36) !== 0x64617461 || data.getUint32(40, true) !== data.byteLength - 44) return
-  const samples = new Float32Array((data.byteLength - 44) / 2)
-  for (let i = 0; i < samples.length; i++) samples[i] = data.getInt16(44 + 2 * i, true) / 32768
-  SFX_PCM[name] = { samples, rate: data.getUint32(24, true) }
+  const buffer = await decoder.decodeAudioData(bytes)
+  SFX_BUFFERS.set(name, buffer)
+  return buffer
 }
-Promise.allSettled(SFX_NAMES.map(loadSfx)).then(() => { sfxGain = null; buildSfx() })
+
+// 재생 장치를 열기 전에 WAV를 풀어 둔다. 미리보기에서는 효과음 장치와 파일을 모두 건너뛴다.
+function preloadSfx() {
+  if (window.TEST_MUTED) return
+  const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext
+  if (!Decoder) return
+  try {
+    const decoder = new Decoder(1, 1, 22050)
+    for (const name of SFX_NAMES) SFX_LOADING.set(name, loadSfx(decoder, name).catch(() => undefined))
+  } catch { /* 소리를 지원하지 않는 기기 */ }
+}
+preloadSfx()
+
+function resumeSfx() {
+  if (!canPlaySfx()) return
+  try {
+    if (!sfxContext) {
+      const Context = window.AudioContext || window.webkitAudioContext
+      if (!Context) return
+      sfxContext = new Context({ latencyHint: 'interactive' })
+      sfxVolume = sfxContext.createGain()
+      updateSfxVolume()
+      sfxVolume.connect(sfxContext.destination)
+    }
+    if (sfxContext.state !== 'running') return sfxContext.resume().catch(() => {})
+  } catch { /* 다음 입력에서 다시 시도 */ }
+}
 
 function playSfx(name) {
-  if (!progress.sound || document.hidden || !SFX_URL[name]) return
-  try {
-    // 탭과 늦게 나오는 도장은 진행 중인 소리를 덮지 않는다.
-    if ((name === 'tap' || name === 'stamp') && activeSfx && !activeSfx.paused) return
-    stopSfx()
-    let a = SFX_EL[name]
-    if (!a) { a = SFX_EL[name] = new Audio(SFX_URL[name]); a.setAttribute('playsinline', ''); a.preload = 'auto' }
-    if (a.currentTime) a.currentTime = 0
-    activeSfx = a
-    a.play().catch(() => {})
-  } catch { /* 소리를 낼 수 없는 기기 */ }
+  if (!canPlaySfx()) return
+  const resumed = resumeSfx(), epoch = sfxEpoch
+  if (!sfxVolume) return
+  const start = buffer => {
+    if (!buffer || !canPlaySfx() || epoch !== sfxEpoch || sfxContext.state !== 'running') return
+    const source = sfxContext.createBufferSource()
+    source.buffer = buffer
+    source.connect(sfxVolume)
+    source.onended = () => { if (sfxVoices.delete(source)) source.disconnect() }
+    try { source.start(); sfxVoices.add(source) } catch { source.disconnect() }
+  }
+  const buffer = SFX_BUFFERS.get(name)
+  if (buffer && sfxContext.state === 'running') start(buffer)
+  else {
+    const at = performance.now()
+    Promise.all([resumed, buffer || SFX_LOADING.get(name)]).then(([, ready]) => {
+      if (performance.now() - at <= 120) start(ready)
+    })
+  }
 }
-const SFX = Object.fromEntries(SFX_NAMES.map(n => [n, () => playSfx(n)]))
+const SFX = Object.fromEntries(SFX_NAMES.map(name => [name, () => playSfx(name)]))
+
+function playAnswerSfx(ok, streak) {
+  SFX[ok ? streakSound(streak) || 'correct' : 'incorrect']()
+}
+
+function streakSound(streak) {
+  return streak > 0 && streak % 10 === 0 ? 'streak-big' : streak === 3 || streak === 5 ? 'streak' : ''
+}
 
 // 배경음악은 설정에서 켜는 선택 사항이다. 예전 저장 번호는 그대로 읽는다.
 // 곡을 받으면 처음에는 mp3를 그대로 틀고, 다 풀리면 음량을 곱한 WAV로 바꾼다.
@@ -271,6 +307,7 @@ function stopBgm() { bgmPlayAfter = false; if (bgm) bgm.pause() }
 function startAudio() {
   if (document.documentElement.classList.contains('opening')) return
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch { /* 지원 안 함 */ }
+  resumeSfx()
   if (progress.music && (!bgm || bgm.paused) && !document.hidden) playBgm()
 }
 for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, startAudio, true)
@@ -515,6 +552,10 @@ function maruSVG() {
     <path d="M14 34 C10 14 46 5 72 7 C100 9 116 21 111 36 C106 52 66 57 40 52 C22 49 9 40 17 26" pathLength="1"/></svg>`
 }
 
+function slashSVG() {
+  return '<svg class="answer-slash" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 15 15 3" pathLength="1"/></svg>'
+}
+
 // 하나마루(花丸): 다 맞혔을 때 선생님이 그려 주는 꽃 동그라미
 function hanamaruSVG() {
   const c = 50, R = 24, petals = 9, sx = 1.06
@@ -672,11 +713,32 @@ function wrapPhrases(root) {
   }
 }
 
+function renderedScreen() {
+  if (state.view === 'talk') return `talk:${state.talkScene || ''}`
+  if (state.view !== 'quiz') return state.view
+  if (showingQuest()) return 'quiz:quest'
+  const run = state.quiz
+  if (run?.list.length && run.i >= run.list.length) return `result:${state.quizMode}`
+  return `quiz:${state.quizMode}:${state.soundPhase || ''}:${state.hsPhase || ''}:${!!state.mockIntro}`
+}
+
+function riseView(withSound) {
+  app.classList.remove('view-in')
+  void app.offsetWidth
+  app.classList.add('view-in')
+  if (withSound) SFX.swoosh()
+  clearTimeout(state.viewInTimer)
+  state.viewInTimer = setTimeout(() => app.classList.remove('view-in'), 600)
+}
+
 function render() {
   if (!showingQuest()) {
     state.questCatsExpanded = false
     state.questBadgesExpanded = false
   }
+  const screen = renderedScreen(), changed = screen !== state.lastView
+  const oldSays = app.querySelector('.hero .says')?.textContent
+  if (changed) app.classList.remove('view-in')
   const navV = state.view === 'book' ? 'quiz' : state.view in STUDY || (state.view === 'quiz' && ['hansori', 'sound', 'friend'].includes(state.quizMode)) ? 'study' : state.view
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === navV))
   document.body.classList.toggle('quizzing', state.view === 'quiz' && !!state.quiz && state.quiz.i < state.quiz.list.length && (SPECIAL.includes(state.quizMode) || state.quizTab === 'free') && !(state.quizMode === 'mock' && state.mockIntro))
@@ -684,19 +746,26 @@ function render() {
   app.innerHTML = (STUDY[state.view] && !state.kanji && !(state.view === 'talk' && state.talkScene) ? `<button class="backstudy" data-go="study">${icon('left')}자습실</button>` : '') + VIEWS[state.view]()
   wrapPhrases(app)
   fitQuestion()
+  const says = app.querySelector('.hero .says')
+  if (says && says.textContent !== oldSays && state.lastView) says.classList.add('says-in')
+  if (state.kanji !== state.drawnKanji || changed) app.querySelector('#kdetail')?.classList.add('detail-in')
+  if (state.grammarOpen !== state.drawnGrammar || changed) app.querySelector('.gbody')?.classList.add('grammar-in')
+  state.drawnKanji = state.kanji
+  state.drawnGrammar = state.grammarOpen
+  if (changed && state.lastView) {
+    if (screen.startsWith('result:')) app.querySelectorAll('.done, .done .stat, .levelup, .talkstampwin, .newopen li, .newcat img').forEach(el => el.classList.add('reward-in'))
+    else {
+      if (state.view === 'talk' && state.talkScene) app.querySelector('.tlines')?.classList.add('scene-in')
+      riseView(true)
+    }
+  }
+  state.lastView = screen
   // 한 번만 보여 줄 움직임은 그린 뒤 끈다
   if (state.view === 'home' && state.stampedNow) {
     state.stampedNow = false
     setTimeout(() => { if (state.view === 'home') SFX.stamp() }, 400)
   }
   state.slide = null
-  // 화면을 옮겼을 때만 살짝 떠오르며 나타난다
-  if (state.lastView !== state.view) {
-    app.classList.remove('view-in'); void app.offsetWidth; app.classList.add('view-in')
-    // 화면 안 종이들이 차례로 나타나는 것도 화면을 옮긴 직후 한 번만 (다시 그릴 때 깜박이지 않게)
-    clearTimeout(state.viewInTimer); state.viewInTimer = setTimeout(() => app.classList.remove('view-in'), 700)
-    state.lastView = state.view
-  }
   updateTop()
 }
 
@@ -1264,6 +1333,8 @@ function conjPracticeView() {
   const tabs = `<div class="practice-submodes" role="group" aria-label="연습 고르기">${modes}</div>`
   const run = currentConjPractice()
   const question = run.list[run.index]
+  const motion = run.motion
+  run.motion = null
   if (!question) return `${tabs}<section class="panel conj-practice">
     <p class="practice-result" role="status">${run.list.length}문제 중 <b>${run.right}문제</b> 맞혔어요</p>
     <button class="btn pri" data-act="restartConjPractice">다시 풀기</button>
@@ -1272,7 +1343,7 @@ function conjPracticeView() {
   const choices = question.choices.map((choice, i) => {
     const mark = picked && choice.ok ? ' ok' : picked === choice ? ' miss' : ''
     const label = question.sentence ? furi(choice.text) : rubyHTML(choice.pairs)
-    return `<button type="button" class="practice-choice${mark}" data-act="pickConjPractice" data-index="${i}" lang="ja" ${picked ? 'disabled' : ''}>${label}</button>`
+    return `<button type="button" class="practice-choice${mark}" data-act="pickConjPractice" data-index="${i}" lang="ja" ${picked ? 'disabled' : ''}><span class="practice-choice-label">${label}</span>${mark === ' ok' ? maruSVG() : mark ? slashSVG() : ''}</button>`
   }).join('')
   const feedback = (choice, visible) => `<div class="practice-feedback${visible ? '' : ' practice-placeholder'}" ${visible ? '' : 'aria-hidden="true" inert'}>
     <div${visible ? ' role="status"' : ''}><b>${choice.ok ? '정답이에요' : '정답을 확인해요'}</b>${choice.reason ? `<p>${choice.reason}</p>` : ''}</div>
@@ -1281,8 +1352,8 @@ function conjPracticeView() {
   const title = question.sentence
     ? `<span class="practice-sentence" lang="ja">${furi(question.sentence).replace('＿', '<span class="practice-gap" aria-label="빈칸">＿</span>')}</span><small>${question.meaning}</small>`
     : `<span lang="ja">${rubyHTML(question.word.ruby)}</span> (${question.meaning})<small>${PRACTICE_REGISTER[question.register]} · ${question.label}</small>`
-  return `${tabs}<section class="panel conj-practice" aria-label="${question.sentence ? 'から 잇기' : '형태 고르기'}">
-    <p class="practice-count">${run.index + 1} / ${run.list.length}</p>
+  return `${tabs}<section class="panel conj-practice${motion ? ' practice-' + motion : ''}" aria-label="${question.sentence ? 'から 잇기' : '형태 고르기'}">
+    <p class="practice-count">${streakHTML(run.streak, motion === 'scored')}${run.index + 1} / ${run.list.length}</p>
     <h2 class="practice-question" tabindex="-1">${title}</h2>
     <div class="practice-choices">${choices}</div>
     <div class="practice-feedback-slot">${question.choices.map(choice => feedback(choice, false)).join('')}${picked ? feedback(picked, true) : ''}</div>
@@ -1450,20 +1521,30 @@ function todayCorrection() {
   if (seed % 2) opts.reverse()
   return { ...c, opts, key: `gf:${c.g.id}:${c.ei}` }
 }
+// 오늘의 교정 해설: 화면에 나온 보기만 다룬다 (정답 문법의 뜻·설명 + 오답 이유)
+function fixExplain(c) {
+  const head = `<b lang="ja">${furi(c.g.pattern)}</b> ${c.g.meaning}. ${c.g.explain}`
+  const why = c.opts.filter(o => o !== c.ans).map(o => nuanceOf(c.key, o).why).filter(Boolean)
+  return [head, ...why].join('<br>')
+}
 function correctionCardHTML() {
   const c = todayCorrection()
   if (!c) return ''
   const done = state.fixDone
   const sent = furi(c.e.jp.replace(/［[^［］]*］/, '<span class="blank">（　　）</span>'))
+  const fresh = state.fixFresh
+  state.fixFresh = false
+  const prompts = ['빈칸에 뭐가 들어갈까?', '맞았어. 이 문장에는 그 표현이 맞아.', '정답을 확인해 봐. 내일 쪽지 시험에 나와.']
+  const activePrompt = done ? (done.ok ? 1 : 2) : 0
   const btns = c.opts.map((o, i) => {
     const cls = done ? (o === c.ans ? ' ok' : i === done.i ? ' miss' : '') : ''
-    return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${furi(o)}</button>`
+    return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}><span class="fixopt-label" lang="ja">${furi(o)}${cls === ' ok' ? maruSVG() : ''}</span>${cls && cls !== ' ok' ? slashSVG() : ''}</button>`
   }).join('')
-  return `<div class="panel fixcard">
-    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${buddy().name}의 오늘의 교정</div><b>${done ? (done.ok ? '맞았어. 이 문장에는 그 표현이 맞아.' : '정답을 확인해 봐. 내일 쪽지 시험에 나와.') : '빈칸에 뭐가 들어갈까?'}</b></div></div>
+  return `<div class="panel fixcard${fresh ? done.ok ? ' fix-right' : ' fix-wrong' : ''}">
+    <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${buddy().name}의 오늘의 교정</div><div class="fixprompts">${prompts.map((prompt, i) => `<b${i === activePrompt ? '' : ' aria-hidden="true"'}>${prompt}</b>`).join('')}</div></div></div>
     <div class="gsent fixsent" lang="ja">${sent}</div><p class="fixko">${c.e.ko}</p>
     <div class="fixopts">${btns}</div>
-    ${done ? `<p class="fixdiff">${c.g.diff}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
+    ${done ? `<p class="fixdiff">${fixExplain(c)}</p><div class="actions"><button class="btn pri" data-act="startFix">교정 10문제 더 풀기</button></div>` : ''}
   </div>`
 }
 // 교정 10문제: 헷갈리는 짝이 오답으로 나오는 빈칸 문제만, 틀렸던 것 먼저
@@ -1954,11 +2035,17 @@ function quizPage() {
 }
 
 // 위쪽 진행 막대 + 연속 정답
-function quizTop(qz) {
+function streakHTML(streak, fresh) {
+  return `<span class="streak-slot"><span class="combo${fresh && streakSound(streak) ? ' pop' : ''}">${streak >= 2 ? `${streak}연속` : ''}</span></span>`
+}
+
+function quizTop(qz, fresh) {
   const answered = qz.picked !== null && qz.i < qz.list.length
   const pct = Math.min(100, (qz.i + (answered ? 1 : 0)) / qz.list.length * 100)
-  return `<div class="qtop"><div class="qbar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
-    <span class="combo${qz.comboPop ? ' pop' : ''}">${qz.again ? `다시 풀기 ${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}` : `${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}`}</span></div>`
+  const from = qz.barPct ?? pct
+  qz.barPct = pct
+  return `<div class="qtop"><div class="qbar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i${pct > from ? ' class="qbar-grow"' : ''} style="--from:${from}%;--to:${pct}%"></i></div>
+    ${streakHTML(qz.combo, fresh)}<span class="qcount">${qz.again ? '다시 풀기 ' : ''}${Math.min(qz.i + 1, qz.list.length)} / ${qz.list.length}</span></div>`
 }
 
 function quizView() {
@@ -1983,6 +2070,8 @@ function quizView() {
   // 방금 답한 직후 한 번만 반응 움직임을 보인다 (다시 그릴 때는 없음)
   const fresh = answered && qz.fresh === q; if (fresh) qz.fresh = null
   const entering = qz.entering; qz.entering = false
+  const bubbleIn = qz.bubbleQuestion !== q || entering
+  qz.bubbleQuestion = q
   const plen = c => [...c.html.replace(/<rt>.*?<\/rt>/g, '').replace(/<[^>]+>/g, '')].length
   const maxLen = Math.max(...q.choices.map(plen))
   const isKo = q.choices.some(c => c.ko)
@@ -1994,7 +2083,7 @@ function quizView() {
     else if (answered && i === qz.picked) cls += ' miss'
     // 글자 수에 맞춰 크기를 정해 항상 한 줄에 들어가게 한다 (폰 보기 칸 안쪽 폭 약 148px)
     if (oneCol) cls += ' wrap'
-    return `<button class="${cls}" data-pick="${i}" style="--fs:${fsAll}px" ${c.ko ? '' : 'lang="ja"'} ${answered ? 'disabled' : ''}>${c.html}${answered && c.ok ? maruSVG() : ''}</button>`
+    return `<button class="${cls}" data-pick="${i}" style="--fs:${fsAll}px" ${c.ko ? '' : 'lang="ja"'} ${answered ? 'disabled' : ''}>${c.html}${answered && c.ok ? maruSVG() : answered && i === qz.picked ? slashSVG() : ''}</button>`
   }).join('')
   // 문장 배열: 아래 조각을 눌러 위 줄에 차례로 놓고, 놓은 조각을 누르면 되돌린다
   let body = `<div class="choices${oneCol ? ' one' : ''}">${buttons}</div>`
@@ -2046,9 +2135,9 @@ function quizView() {
   </div>`
   // 두 설명을 같은 칸에 겹쳐 두면, 칸 높이는 둘 중 더 큰 쪽이 된다
   const sheet = q.quiet ? '<p class="quietnote">정답은 다 풀고 나서 알려 드려요</p>' : `<div class="fbslot">${anyNu ? q.choices.map((c, i) => c.ok ? '' : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false, i)}</div>`).join('') : `<div class="fbghost" aria-hidden="true" inert>${fb(false, false)}</div>`}<div class="fbghost" aria-hidden="true" inert>${fb(true, false)}</div>${answered ? `<div class="fbreal" role="status">${fb(ok, true)}</div>` : ''}</div>`
-  return quizHeader() + quizTop(qz) + `
+  return quizHeader() + quizTop(qz, fresh) + `
   <div class="panel qcard${entering ? ' next-question' : ''}${answered ? ' answered' + (ok ? ' right' : ' wrong') : ''}${fresh ? ' fresh' : ''}${qz.tightAt === q ? ' tight' + (qz.tightMore ? ' tighter' : '') + (qz.tightMost ? ' tightest' : '') : ''}${qz.smallAt === q ? ' smallch' : ''}">
-    <div class="qhead" style="--qboard:url('${IMAGES.quiz}')">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
+    <div class="qhead" style="--qboard:url('${IMAGES.quiz}')">${kindNow ? catSwap(mascot('sad'), kindNow, 'sad') : mascot(mood)}<div class="bubble${bubbleIn && !answered ? ' bubble-in' : ''}" ${answered ? '' : 'aria-live="polite"'}><span>${promptMain}</span></div></div>
     <div class="q">${hint ? `<p class="qhint">${hint}</p>` : ''}${q.head}</div>
     ${q.order ? body.replace('@@FB@@', () => sheet) : body + sheet}
   </div>`
@@ -2122,6 +2211,7 @@ function soundExamples(L) {
   return out
 }
 function pickQuiet(qz, q, i) {
+  SFX.tap()
   markStudy()
   todayStats().solved++
   const ok = q.choices[i].ok
@@ -2129,7 +2219,6 @@ function pickQuiet(qz, q, i) {
   qz.quiet.n++; if (ok) qz.quiet.right++
   qz.quiet.list.push({ q, ok })
   { const r = (progress.recentQ || []).filter(x => x !== q.key); r.push(q.key); progress.recentQ = r.slice(-400) }
-  SFX.tap()
   if (state.soundPhase === 'pre' && qz.i === qz.list.length - 1) {
     ;(progress.rules || (progress.rules = {}))[state.soundId] = { pre: qz.quiet.right, used: qz.quiet.list.map(x => x.q.word), date: todayStr() }
     saveProgress()
@@ -2222,16 +2311,18 @@ function nextAgain(qz) {
 function showQuizDone(qz) {
   if (state.quizMode === 'hansori') { const b = progress.hsBest || (progress.hsBest = {}); b[state.hsId] = Math.max(b[state.hsId] || 0, qz.right); saveProgress() }
   render()
-  SFX.stamp()
+  SFX[qz.levelUp ? 'gradeup' : state.quizMode === 'review' ? 'done' : 'stamp']()
   if (!['lesson', 'bookreview'].includes(state.quizMode)) confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 function pickAgain(qz, q, i, x, y) {
   const ok = q.choices[i].ok
+  qz.combo = ok ? qz.combo + 1 : 0
+  playAnswerSfx(ok, qz.combo)
   qz.sureWrong = qz.sureFixed = qz.justMastered = false
   if (ok) { qz.againRight++; recordTextbookAnswer(qz, q.key, todayStr()); if (qz.bookUndo) saveProgress() }
+  qz.fresh = q
   render()
-  SFX[ok ? 'correct' : 'incorrect']()
   showFeedback()
 }
 function againHTML(qz) {
@@ -2273,7 +2364,8 @@ function showFeedback() {
   if (!real) return
   const tabTop = practice ? document.querySelector('.tabbar')?.getBoundingClientRect().top : undefined
   const bottom = Math.min(innerHeight, tabTop ?? innerHeight)
-  const over = real.getBoundingClientRect().bottom + 12 - bottom
+  const slot = practice ? real.parentElement : real
+  const over = slot.getBoundingClientRect().bottom + 12 - bottom
   const q = practice ? null : document.querySelector('.qcard > .q')
   const top = q ? Math.min(over, Math.max(q.getBoundingClientRect().top - 8, 0)) : over
   if (top > 0) window.scrollBy({ top, behavior: practice && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
@@ -2349,6 +2441,7 @@ function recordQuizAnswer(qz, q, ok, fast, at) {
 function pick(i) {
   const qz = state.quiz, q = qz.list[qz.i]
   if (qz.picked !== null || !q) return
+  if (!q.quiet) SFX.tap()
   if (qz.again) {
     const b = document.querySelector(`[data-pick="${i}"]`), [bx, by] = b ? centerOf(b) : [innerWidth / 2, innerHeight / 2]
     qz.picked = i
@@ -2359,14 +2452,15 @@ function pick(i) {
   const placement = state.quizMode === 'place'
   if (placement && !qz.paces) qz.paces = { ...progress.paces }
   const ok = q.choices[i].ok, at = Date.now()
+  playAnswerSfx(ok, ok ? qz.combo + 1 : 0)
   const fast = !q.order && isFast(q.key, at - (qz.qStart || at), placement ? qz : progress)
   qz.sureWrong = !ok && fast
   qz.sureFixed = false; qz.justMastered = false; qz.unsure = false; qz.undo = null
   if (ok) {
     qz.right++
-    qz.combo++; qz.best = Math.max(qz.best, qz.combo); qz.comboPop = qz.combo >= 2
+    qz.combo++; qz.best = Math.max(qz.best, qz.combo)
   } else {
-    qz.combo = 0; qz.comboPop = false
+    qz.combo = 0
     qz.missed.push(q)
     { const k = errKind(q, i); if (k) (qz.kinds || (qz.kinds = {}))[k] = (qz.kinds[k] || 0) + 1 }
   }
@@ -2379,7 +2473,6 @@ function pick(i) {
     qz.xp += gain
     if (!placement) addXP(gain)
   }
-  SFX[ok ? 'correct' : 'incorrect']()
   showFeedback()
 }
 
@@ -2441,8 +2534,8 @@ const ACTIONS = {
   appGuide() { showAppGuide(); return true },
   questCats(btn) { return toggleQuestMore(btn, 'questCatsExpanded') },
   questBadges(btn) { return toggleQuestMore(btn, 'questBadgesExpanded') },
-  prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.tap() },
-  nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.tap() },
+  prevCard() { closePane(); state.cardIdx[state.cardType]--; state.kanji = null; state.slide = 'prev'; markSeen(); SFX.paper() },
+  nextCard() { closePane(); state.cardIdx[state.cardType]++; state.kanji = null; state.slide = 'next'; markSeen(); SFX.paper() },
   sound() { setVol('sfx', progress.sound ? 0 : progress.sfxVol || 0.6, true); return true },
   music() { setVol('music', progress.music ? 0 : progress.musicVol || 0.6, true); return true },
   grammarLevel(btn) { closePane(); state.grammarLevel = btn.dataset.level; state.grammarOpen = null },
@@ -2472,7 +2565,6 @@ const ACTIONS = {
     if (state.grammarOpen) todayStats().grammar++
     if (state.grammarOpen && !progress.seenGrammar.includes(id)) { progress.seenGrammar.push(id); addXP(2) }
     saveProgress()
-    SFX.tap()
   },
   grammarJump(btn) {
     const g = GRAMMAR.find(x => x.id === btn.dataset.id)
@@ -2483,14 +2575,12 @@ const ACTIONS = {
     render()
     const el = document.querySelector(`[data-act="grammarOpen"][data-id="${g.id}"]`)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    SFX.tap()
     return true
   },
   grammarStar(btn) {
     const id = btn.dataset.id, s = progress.savedGrammar
     progress.savedGrammar = s.includes(id) ? s.filter(x => x !== id) : [...s, id]
     saveProgress()
-    if (progress.savedGrammar.includes(id)) SFX.tap()
   },
   showConj() { state.verb = state.cardIdx.verb; state.conjMode = 'one'; go('conj'); return true },
   cardType(btn) { closePane(); state.cardType = btn.dataset.type; state.kanji = null; markSeen() },
@@ -2499,7 +2589,7 @@ const ACTIONS = {
   nextQ() {
     const qz = state.quiz
     if (qz.again) return nextAgain(qz)
-    qz.i++; qz.picked = null; qz.comboPop = false; qz.built = []; qz.qStart = Date.now()
+    qz.i++; qz.picked = null; qz.built = []; qz.qStart = Date.now()
     qz.entering = qz.i < qz.list.length
     window.scrollTo(0, 0)
     if (qz.i >= qz.list.length && !qz.counted) {
@@ -2569,6 +2659,9 @@ const ACTIONS = {
     const choice = run.list[run.index]?.choices[index]
     if (run.picked !== null || !choice) return true
     run.picked = index
+    run.streak = choice.ok ? (run.streak || 0) + 1 : 0
+    run.motion = 'scored'
+    playAnswerSfx(choice.ok, run.streak)
     if (choice.ok) run.right++
     render()
     showFeedback()
@@ -2579,6 +2672,7 @@ const ACTIONS = {
     if (run.picked === null) return true
     run.index++
     run.picked = null
+    run.motion = 'next'
     window.scrollTo(0, 0)
     return renderConjPractice(run.index < run.list.length ? '.practice-question' : '[data-act="restartConjPractice"]')
   },
@@ -2600,7 +2694,7 @@ const ACTIONS = {
     else { qz.undo = rv[q.key] ? { ...rv[q.key] } : null; rv[q.key] = { ...(rv[q.key] || {}), step: 0, due: todayStr(1), unsure: true } }
     qz.unsure = !qz.unsure
     toggleTextbookAnswer(qz, qz.unsure)
-    saveProgress(); SFX.tap()
+    saveProgress()
   },
   mockGo() { state.mockIntro = false; state.quiz.qStart = Date.now(); window.scrollTo(0, 0) },
   hsList() { if (state.hsPhase === 'run' && hsGroup(state.hsId) && quizBusy() === false) { state.hsPhase = 'learn'; newQuiz(); window.scrollTo(0, 0) } else return ACTIONS.subExit() },
@@ -2621,13 +2715,14 @@ const ACTIONS = {
     if (state.fixDone) return true
     const c = todayCorrection(); if (!c) return true
     const i = Number(btn.dataset.i), ok = c.opts[i] === c.ans
+    playAnswerSfx(ok, 0)
     state.fixDone = { i, ok }
+    state.fixFresh = true
     markStudy()
     const rv = progress.review || (progress.review = {})
     if (ok) { todayStats().correct++; if (!progress.learnedGrammar.includes(c.key)) progress.learnedGrammar.push(c.key); addXP(10) }
     else { rv[c.key] = { step: 0, due: todayStr(1) }; if (!progress.wrongGrammar.includes(c.key)) progress.wrongGrammar.push(c.key) }
     saveProgress()
-    SFX[ok ? 'correct' : 'incorrect']()
   },
   meExport() { exportProgress(); return true },
   meImport() { document.getElementById('importfile')?.click(); return true },
@@ -2643,7 +2738,7 @@ const ACTIONS = {
     const b = buddy(), lines = CAT_LINES[b.id] || CAT_LINES.mike
     let say; do { say = pickOne(lines) } while (lines.length > 1 && say === state.catSay)
     state.catSay = say; state.catHop = true
-    SFX.tap(); render()
+    render()
     clearTimeout(state.catHopTimer)
     state.catHopTimer = setTimeout(() => { state.catHop = false; if (state.view === 'home') render() }, 1400)
     return true
@@ -2674,12 +2769,12 @@ const ACTIONS = {
   reportCard(btn) { showReportCard(btn.dataset.school); return true },
   numQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'num'; state.numQuiz = w ? w.g : 'all'; openFree(); return true },
   onoQuiz() { const w = cardList()[cardIndex()]; state.quizMode = 'ono'; state.onoQuiz = w ? w.cat : 'all'; openFree(); return true },
-  talkOpen(btn) { history.pushState({ v: 'talk', scene: btn.dataset.id }, ''); state.talkScene = btn.dataset.id; todayStats().scenes = (todayStats().scenes || 0) + 1; saveProgress(); SFX.tap(); window.scrollTo(0, 0) },
+  talkOpen(btn) { history.pushState({ v: 'talk', scene: btn.dataset.id }, ''); state.talkScene = btn.dataset.id; todayStats().scenes = (todayStats().scenes || 0) + 1; saveProgress(); window.scrollTo(0, 0) },
   talkBack() { history.back(); return true },
-  talkCasual() { state.showCasual = !state.showCasual; SFX.tap() },
+  talkCasual() { state.showCasual = !state.showCasual },
   talkQuiz() { state.quizMode = 'talk'; state.talkQuiz = state.talkScene || 'all'; openFree(); return true },
-  place(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.push(Number(btn.dataset.p)); SFX.tap() },
-  unplace(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.splice(Number(btn.dataset.k), 1); SFX.tap() },
+  place(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.push(Number(btn.dataset.p)) },
+  unplace(btn) { const qz = state.quiz; if (qz.picked !== null) return true; qz.built.splice(Number(btn.dataset.k), 1) },
   checkOrder() {
     const qz = state.quiz, q = qz.list[qz.i]
     if (!q || !q.order || qz.built.length !== q.order.parts.length) return true
@@ -2728,6 +2823,9 @@ function openKanji(el) {
 }
 
 document.addEventListener('click', e => {
+  const button = e.target.closest('button:not(:disabled):not([aria-disabled="true"])')
+  if (button && !button.closest('#opening, #app-guide, #soundpanel') &&
+      !button.matches('[data-go], [data-pick], [data-act="checkOrder"], [data-act="prevCard"], [data-act="nextCard"], [data-act="sound"]')) SFX.tap()
   const goBtn = e.target.closest('[data-go]')
   if (goBtn) {
     if (goBtn.dataset.go === 'cards') { go('cards'); markSeen(); return }
@@ -2787,6 +2885,7 @@ function setVol(kind, v, done) {
     if (on) progress.sfxVol = v
     else stopSfx()
     progress.sound = on
+    updateSfxVolume()
   }
   updateTop()
   if (kind === 'music' && !on) stopBgm()
@@ -2798,7 +2897,7 @@ function setVol(kind, v, done) {
   saveProgress()
   if (on) {
     if (kind === 'music') { rebuildBgm(); playBgm() }
-    else { stopSfx(); buildSfx(); SFX.tap() }
+    else SFX.tap()
   }
 }
 function toggleSoundPanel() {
@@ -2958,7 +3057,7 @@ function showAppGuide() {
     if (!button) return
     if (button.dataset.guide === 'skip') { SFX.tap(); dialog.close(); return }
     if (button === hit || (button === next && step === scenes.length - 1)) {
-      if (canStart) SFX.start(); else SFX.paper()
+      if (canStart) SFX.tap(); else SFX.paper()
       dialog.close(canStart ? 'start' : '')
       return
     }
@@ -3099,6 +3198,8 @@ function showOpening() {
     el.remove()
     background.forEach(node => { node.inert = false })
     document.documentElement.classList.remove('opening')
+    riseView(false)
+    app.querySelector('.hero .says')?.classList.add('says-in')
     maybeShowAppGuide()
   }
   el.addEventListener('click', e => {
@@ -3108,12 +3209,12 @@ function showOpening() {
     try { sessionStorage.setItem('opened', '1') } catch { /* 무시 */ }
     const on = button.dataset.snd === 'on'
     progress.sound = on
-    if (on) { buildSfx(); SFX.tap(); playBgm() }
+    if (on) { SFX.start(); playBgm() }
     else { progress.music = false; stopSfx(); stopBgm() }
     updateTop()
     progress.openedOn = todayStr(); saveProgress()
     if (reducedMotion.matches) finish()
-    else setTimeout(finish, 900)
+    else setTimeout(finish, 400)
   })
   el.querySelector('.op-start').focus({ preventScroll: true })
 }
