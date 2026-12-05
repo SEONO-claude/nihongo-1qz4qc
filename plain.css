@@ -769,8 +769,8 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 .done.reward-in, .levelup.reward-in, .talkstampwin.reward-in, .newopen li.reward-in { animation: shortRise 280ms var(--ease) both; }
 .levelup.reward-in { animation-delay: 180ms; }
 .newcat img.reward-in { animation: rewardCat 350ms var(--ease) 180ms both; }
-/* 오늘의 교정: 왼쪽 정렬 글자만 동그라미로 두른다 */
-.fixopt-label { position: relative; display: inline-block; }
+/* 정답 원은 보기 칸 안에서 글자만 두른다. */
+.answer-label { position: relative; display: inline-block; max-width: 100%; }
 .fixopt-label .maru { inset: -6px -14px; width: calc(100% + 28px); height: calc(100% + 12px); }
 .done .stat.reward-in { animation: shortRise 220ms var(--ease) both; }
 .done .stat.reward-in:nth-child(2) { animation-delay: 50ms; }
@@ -817,7 +817,7 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
   .tabbar button.on .school-icon, .scene-in .tline:nth-child(-n+4), .practice-scored .practice-choice:is(.ok, .miss),
   .practice-scored .practice-feedback:not(.practice-placeholder), .practice-next .practice-question,
   .qcard.fresh .choice:is(.ok, .miss), .qcard.fresh .choice:not(.ok):not(.miss), .qcard.fresh:is(.right, .wrong) .qhead .mascot,
-  .view-in .stgrid .stcard, .hanamaru .ring { animation: none !important; }
+  .view-in .stgrid .stcard, .view-in .corkboard .panel, .hanamaru .spiral, .hanamaru .ring { animation: none !important; }
   *, *::before, *::after { animation-delay: 0s !important; transition-delay: 0s !important; }
 }
 .qcard .feedback.good .btn.pri { background: var(--board); border-color: var(--board); color: var(--chalk); }

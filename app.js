@@ -557,12 +557,16 @@ function masuRow(pairs, { clickable = false, size = '' } = {}) {
 
 // 빨간 펜 동그라미 (정답 표시)
 function maruSVG() {
-  return `<svg class="maru" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true">
+  return `<svg class="maru" viewBox="10 5 104 50" preserveAspectRatio="none" aria-hidden="true">
     <path d="M14 34 C10 14 46 5 72 7 C100 9 116 21 111 36 C106 52 66 57 40 52 C22 49 9 40 17 26" pathLength="1"/></svg>`
 }
 
 function slashSVG() {
   return '<svg class="answer-slash" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 15 15 3" pathLength="1"/></svg>'
+}
+
+function answerLabel(html, correct, extraClass = '') {
+  return `<span class="answer-label${extraClass}">${html}${correct ? maruSVG() : ''}</span>`
 }
 
 // 하나마루(花丸): 다 맞혔을 때 선생님이 그려 주는 꽃 동그라미
@@ -711,7 +715,8 @@ function phraseChunks(html) {
   return out.join('')
 }
 function wrapPhrases(root) {
-  for (const el of root.querySelectorAll('[lang="ja"]')) {
+  for (const target of root.querySelectorAll('[lang="ja"]')) {
+    const el = target.querySelector(':scope > .answer-label') || target
     if (el.closest('.masu-row, .opool, .oline, .hscs, .hschips, .sndrow, .hssub, .hgq, .hgans, .hgwhy, table, .tmark, .tstamp') || el.querySelector('.bs, [lang], div, p, button, small, br')) continue
     const n = [...el.childNodes].reduce((s, x) => s + (x.nodeName === 'svg' ? 0 : x.nodeName === 'RUBY' ? x.firstChild.textContent.length : x.textContent.length), 0)
     if (n < 7) continue
@@ -1352,7 +1357,7 @@ function conjPracticeView() {
   const choices = question.choices.map((choice, i) => {
     const mark = picked && choice.ok ? ' ok' : picked === choice ? ' miss' : ''
     const label = question.sentence ? furi(choice.text) : rubyHTML(choice.pairs)
-    return `<button type="button" class="practice-choice${mark}" data-act="pickConjPractice" data-index="${i}" lang="ja" ${picked ? 'disabled' : ''}><span class="practice-choice-label">${label}</span>${mark === ' ok' ? maruSVG() : mark ? slashSVG() : ''}</button>`
+    return `<button type="button" class="practice-choice${mark}" data-act="pickConjPractice" data-index="${i}" lang="ja" ${picked ? 'disabled' : ''}>${answerLabel(label, mark === ' ok', ' practice-choice-label')}${mark === ' miss' ? slashSVG() : ''}</button>`
   }).join('')
   const feedback = (choice, visible) => `<div class="practice-feedback${visible ? '' : ' practice-placeholder'}" ${visible ? '' : 'aria-hidden="true" inert'}>
     <div${visible ? ' role="status"' : ''}><b>${choice.ok ? '정답이에요' : '정답을 확인해요'}</b>${choice.reason ? `<p>${choice.reason}</p>` : ''}</div>
@@ -1532,6 +1537,7 @@ function todayCorrection() {
 }
 // 오늘의 교정 해설: 화면에 나온 보기만 다룬다 (정답 문법의 뜻·설명 + 오답 이유)
 function fixExplain(c) {
+  if (c.key === 'gf:n5_dake:0') return "だけ는 '~만'이에요. しか는 뒤에 부정이 와야 해서 しか飲みません이 돼요. でも는 '~라도'라는 뜻이라 여기에 맞지 않아요."
   const head = `<b lang="ja">${furi(c.g.pattern)}</b> ${c.g.meaning}. ${c.g.explain}`
   const why = c.opts.filter(o => o !== c.ans).map(o => nuanceOf(c.key, o).why).filter(Boolean)
   return [head, ...why].join('<br>')
@@ -1547,7 +1553,7 @@ function correctionCardHTML() {
   const activePrompt = done ? (done.ok ? 1 : 2) : 0
   const btns = c.opts.map((o, i) => {
     const cls = done ? (o === c.ans ? ' ok' : i === done.i ? ' miss' : '') : ''
-    return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}><span class="fixopt-label" lang="ja">${furi(o)}${cls === ' ok' ? maruSVG() : ''}</span>${cls && cls !== ' ok' ? slashSVG() : ''}</button>`
+    return `<button class="choice fixopt${cls}" data-act="fixPick" data-i="${i}" lang="ja" ${done ? 'disabled' : ''}>${answerLabel(furi(o), cls === ' ok', ' fixopt-label')}${cls === ' miss' ? slashSVG() : ''}</button>`
   }).join('')
   return `<div class="panel fixcard${fresh ? done.ok ? ' fix-right' : ' fix-wrong' : ''}">
     <div class="fixhead">${mascot(done ? (done.ok ? 'cheer' : 'sad') : 'think', 'fixcat')}<div><div class="eyebrow">${buddy().name}의 오늘의 교정</div><div class="fixprompts">${prompts.map((prompt, i) => `<b${i === activePrompt ? '' : ' aria-hidden="true"'}>${prompt}</b>`).join('')}</div></div></div>
@@ -2092,7 +2098,7 @@ function quizView() {
     else if (answered && i === qz.picked) cls += ' miss'
     // 글자 수에 맞춰 크기를 정해 항상 한 줄에 들어가게 한다 (폰 보기 칸 안쪽 폭 약 148px)
     if (oneCol) cls += ' wrap'
-    return `<button class="${cls}" data-pick="${i}" style="--fs:${fsAll}px" ${c.ko ? '' : 'lang="ja"'} ${answered ? 'disabled' : ''}>${c.html}${answered && c.ok ? maruSVG() : answered && i === qz.picked ? slashSVG() : ''}</button>`
+    return `<button class="${cls}" data-pick="${i}" style="--fs:${fsAll}px" ${c.ko ? '' : 'lang="ja"'} ${answered ? 'disabled' : ''}>${answerLabel(c.html, answered && c.ok)}${answered && !c.ok && i === qz.picked ? slashSVG() : ''}</button>`
   }).join('')
   // 문장 배열: 아래 조각을 눌러 위 줄에 차례로 놓고, 놓은 조각을 누르면 되돌린다
   let body = `<div class="choices${oneCol ? ' one' : ''}">${buttons}</div>`
@@ -2320,7 +2326,9 @@ function nextAgain(qz) {
 function showQuizDone(qz) {
   if (state.quizMode === 'hansori') { const b = progress.hsBest || (progress.hsBest = {}); b[state.hsId] = Math.max(b[state.hsId] || 0, qz.right); saveProgress() }
   render()
-  SFX[qz.levelUp ? 'gradeup' : state.quizMode === 'review' ? 'done' : 'stamp']()
+  const promotion = qz.levelUp && app.querySelector('.levelup.reward-in')
+  if (promotion && getComputedStyle(promotion).animationName !== 'none') promotion.addEventListener('animationstart', () => SFX.gradeup(), { once: true })
+  else SFX[qz.levelUp ? 'gradeup' : state.quizMode === 'review' ? 'done' : 'stamp']()
   if (!['lesson', 'bookreview'].includes(state.quizMode)) confetti(innerWidth / 2, innerHeight * 0.35, qz.right === qz.list.length ? 70 : 36)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
