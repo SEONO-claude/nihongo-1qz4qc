@@ -16,13 +16,8 @@ function todayStr(offset = 0, at = Date.now()) {
   const d = new Date(at); d.setDate(d.getDate() + offset)
   return d.toLocaleDateString('sv-SE')   // 내 기기 날짜, "2026-11-12" 모양
 }
-// 오늘 공부 도장: 카드를 보거나 문제를 풀었을 때만
 function markStudy(date = todayStr()) {
   progress.lastStudy = date
-  if (!progress.studyDays.includes(progress.lastStudy)) {
-    progress.studyDays = [...progress.studyDays, progress.lastStudy].slice(-90)
-    state.stampedNow = true
-  }
 }
 function saveProgress() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)) } catch { /* 저장이 막힌 브라우저 */ }
@@ -153,7 +148,8 @@ const SFX = Object.fromEntries(SFX_NAMES.map(name => [name, () => playSfx(name)]
 
 function playAnswerSfx(ok, streak) {
   const special = ok && streakSound(streak)
-  if (special) SFX[special]()
+  if (special === 'streak') playSfx(special, correctRate(streak))
+  else if (special) SFX[special]()
   else if (ok) playSfx('correct', correctRate(streak))
   else SFX.incorrect()
 }
@@ -348,28 +344,98 @@ function centerOf(el) {
   const r = el.getBoundingClientRect()
   return [r.left + r.width / 2, r.top + r.height / 2]
 }
-const GOAL = { cards: 10, quizzes: 1 }
-
-// 연속으로 공부한 날 (오늘 아직 안 했으면 어제까지 센다)
-// 결석계: 7일에 한 번은 하루를 쉬어도 연속 출석이 이어진다. 끊겨서 아예 그만두는 일을 막으려고
-function streakInfo() {
-  const days = new Set(progress.studyDays), excused = []
-  let n = 0, i = days.has(todayStr()) ? 0 : -1, lastGap = null
-  for (let guard = 0; guard < 120; guard++) {
-    if (days.has(todayStr(i))) { n++; i--; continue }
-    if (days.has(todayStr(i - 1)) && (lastGap === null || lastGap - i >= 7)) { excused.push(todayStr(i)); lastGap = i; i--; continue }
-    break
-  }
-  return { n, excused }
+const WEEK_GOAL = 5
+function studyDate(at = Date.now()) { return new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 10) }
+function shiftStudyDate(date, days) { return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10) }
+function studyWeek(date = studyDate()) {
+  const weekday = (new Date(date).getUTCDay() + 6) % 7
+  return { monday: shiftStudyDate(date, -weekday), remaining: 6 - weekday }
 }
-function streak() { return streakInfo().n }
-// 화면에는 줄어드는 '연속'이 아니라 쌓이기만 하는 이번 달 출석 수를 보여 준다
-function monthDays() { const m = todayStr().slice(0, 7); return progress.studyDays.filter(d => d.startsWith(m)).sort() }
+function weekStudyCount(monday = studyWeek().monday) {
+  const goal = progress.weekGoal
+  return goal?.week === monday ? goal.days?.length || 0 : 0
+}
+function completedStudyWeeks() { return progress.weekGoal?.met?.length || 0 }
+function markStudyCompletion(date = studyDate()) {
+  const { monday } = studyWeek(date)
+  const goal = progress.weekGoal ||= { week: monday, days: [], met: [] }
+  if (goal.week !== monday) { goal.week = monday; goal.days = [] }
+  if (!goal.days.includes(date)) goal.days.push(date)
+  if (goal.days.length >= WEEK_GOAL && !goal.met.includes(monday)) goal.met.push(monday)
+  if (!progress.studyDays.includes(date)) {
+    progress.studyDays = [...progress.studyDays, date].sort().slice(-90)
+    state.stampedNow = true
+  }
+}
+function weekStudyHTML() {
+  const date = studyDate(), { monday, remaining } = studyWeek(date)
+  const days = weekStudyCount(monday)
+  const todayLeft = Number(progress.weekGoal?.week !== monday || !progress.weekGoal.days?.includes(date))
+  const fixed = Object.values(progress.hist || {}).filter(mark => mark.f && mark.on >= monday && mark.on <= date).length
+  const week = days <= WEEK_GOAL && days + remaining + todayLeft >= WEEK_GOAL ? `이번 주 ${days}/${WEEK_GOAL}일 · 2일은 쉬어도 돼요` : `이번 주 ${days}일 공부했어요`
+  return `<div class="home-week"><p>${week}</p><p>${fixed ? `이번 주 고친 읽기 <b>${fixed}개</b>` : '틀린 문제가 쪽지 시험에 나오면 여기서 고쳐요'}</p></div>`
+}
+function monthDays() { const m = studyDate().slice(0, 7); return progress.studyDays.filter(d => d.startsWith(m)).sort() }
 // 마지막으로 공부한 날부터 며칠 지났는지 (오늘 했으면 0)
 function daysAway() {
-  if (!progress.studyDays.length || progress.studyDays.includes(todayStr())) return 0
-  const last = progress.studyDays.slice().sort().pop()
-  return Math.round((new Date(todayStr()) - new Date(last)) / 86400000)
+  const last = progress.lastStudy || progress.studyDays.slice().sort().pop()
+  return last ? Math.round((Date.parse(todayStr()) - Date.parse(last)) / 86400000) : 0
+}
+
+// 학습 지속 기록은 내보내기 대상인 진도와 분리해 이 기기에만 둔다.
+const STUDY_STATS_KEY = 'jp-study-local-stats'
+const SHOW_STUDY_STATS = new URLSearchParams(location.search).get('stats') === '1'
+const studyStatsLog = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STUDY_STATS_KEY) || '{}')
+    if (typeof saved?.startedOn === 'string' && Array.isArray(saved.days)) return saved
+  } catch { /* 저장된 기록을 읽을 수 없으면 새로 센다 */ }
+  return { startedOn: studyDate(), days: [] }
+})()
+function recordStudyStats(due, completed = false, reviewed = 0) {
+  const date = studyDate(), version = typeof VERSION === 'string' ? VERSION : '미표시'
+  const earliest = shiftStudyDate(date, -119)
+  const previous = studyStatsLog.days.length
+  studyStatsLog.days = studyStatsLog.days.filter(day => day.date >= earliest && day.date <= date)
+  let changed = previous !== studyStatsLog.days.length
+  let day = studyStatsLog.days.find(row => row.date === date && row.version === version)
+  if (!day) {
+    day = { date, version, studied: false, lessons: 0, reviewDue: 0, reviewFinished: 0 }
+    studyStatsLog.days.push(day)
+    changed = true
+  }
+  if (completed) {
+    day.studied = true
+    if (!reviewed) day.lessons++
+    day.reviewFinished += reviewed
+    changed = true
+  }
+  const available = due + day.reviewFinished
+  if (available > day.reviewDue) { day.reviewDue = available; changed = true }
+  if (changed) { try { localStorage.setItem(STUDY_STATS_KEY, JSON.stringify(studyStatsLog)) } catch { /* 저장이 막힌 브라우저 */ } }
+}
+function studyStatsHTML() {
+  const start = studyWeek(studyStatsLog.startedOn).monday
+  const before = shiftStudyDate(start, -28), after = shiftStudyDate(start, 28)
+  const weeks = new Map()
+  for (const day of studyStatsLog.days) {
+    const { monday } = studyWeek(day.date)
+    const version = /^v\d+$/.test(day.version) ? day.version : '미표시'
+    const key = `${monday}:${version}`
+    if (!weeks.has(key)) weeks.set(key, { monday, version, studied: 0, lessons: 0, due: 0, finished: 0 })
+    const week = weeks.get(key)
+    week.studied += Number(day.studied)
+    week.lessons += day.lessons
+    week.due += day.reviewDue
+    week.finished += day.reviewFinished
+  }
+  const rows = [...weeks.values()].sort((a, b) => b.monday.localeCompare(a.monday) || b.version.localeCompare(a.version, 'ko', { numeric: true }))
+  const previous = rows.some(week => week.monday >= before && week.monday < start)
+  return `<section class="panel study-stats"><h2 class="hd">이 기기의 학습 기록</h2>
+    <p>기록 시작 주를 기준으로 앞뒤 4주를 비교해요.${previous ? '' : ' 이전 4주의 기록은 없어요.'}</p>
+    <div class="study-stats-table"><table><thead><tr><th scope="col">주 시작</th><th scope="col">버전</th><th scope="col">비교</th><th scope="col">공부한 날</th><th scope="col">끝낸 수업</th><th scope="col">쪽지 시험 완료</th></tr></thead><tbody>
+    ${rows.map(week => `<tr><th scope="row">${week.monday}</th><td>${week.version}</td><td>${week.monday >= before && week.monday < start ? '이전' : week.monday >= start && week.monday < after ? '이후' : '—'}</td><td>${week.studied}일</td><td>${week.lessons}회</td><td>${week.due ? `${week.finished}/${week.due}문제 · ${Math.round(week.finished / week.due * 100)}%` : '볼 문제 없음'}</td></tr>`).join('')}
+    </tbody></table></div></section>`
 }
 
 // 오늘의 한자: 날마다 하나씩, 1학년 교과서 순서부터 차례로
@@ -911,9 +977,8 @@ function setTheme(v) { try { if (v === 'auto') localStorage.removeItem('miyo-the
 applyTheme()
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme)
 function homeView() {
-  const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
-  const weekday = new Date().toLocaleDateString('ko-KR', { weekday: 'long' })
-  const t = todayStats(), s = monthDays().length
+  const date = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Asia/Seoul' })
+  const t = todayStats()
   const stage = currentStageIndex()
   const nextSt = STAGES[stage]
   const [classroom, classroomAlt] = homeClassroom(stage)
@@ -923,21 +988,22 @@ function homeView() {
   const bookButton = book ? textbookFinalOpen() ? '기말시험 보기' : `${nextTextbookLesson() + 1}과 ${bookStarted ? '계속' : '시작'}` : ''
   const allClear = STAGES.every(x => stageCleared(x.id))
   const lead = allClear ? `졸업 뒤 목표 · 다 익힌 문법 ★ ${masterCount('g:')} / ${GRAMMAR.length}`
-    : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과` + (s >= 2 ? ` · 이번 달 ${s}일 출석` : '')
+    : `성적표 ${clearedCount()} / ${STAGES.length}칸 통과`
 
   const away = daysAway(), dueN = dueKeys().length
-  const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? `쪽지 시험 ${dueN}문제 남았어` : t.solved > 0 ? `오늘 ${t.solved}문제 풀었네` : s >= 2 ? `이번 달 ${s}일 출석했네` : '같이 공부하자'
+  recordStudyStats(dueN)
+  const hello = !progress.placed && clearedCount() === 0 ? '편입생이구나, 어서 와' : away >= 3 ? '자리 맡아 뒀어' : dueN ? '쪽지 시험 볼까?' : '같이 공부하자'
   const fresh = !progress.placed && clearedCount() === 0
   const suggestPlacement = fresh && !bookStarted
   const main = suggestPlacement ? '<button class="btn pri" data-act="startPlace" aria-describedby="first-study-guide">수준 테스트 시작</button>' : allClear ? '<button class="btn pri" data-act="startFix">오늘의 교정 10문제</button>' : `<button class="btn pri" data-act="questContinue">${bookButton || lessonButtonText(nextSt)}</button>`
   const second = !progress.placed && clearedCount() < 3 ? '<button class="btn" data-act="startPlace">편입 시험</button>'
     : '<button class="btn" data-act="startMini">2분 수업</button>'
 
-  return `
+  return `${SHOW_STUDY_STATS ? studyStatsHTML() : ''}
   <section class="hero">
     <div class="room">
       <div class="board">
-        <div class="bd-date"><span>${date} ${weekday}</span><span>${rankName()}</span></div>
+        <div class="bd-date"><span>${date}</span><span>${rankName()}</span></div>
         <h1>오늘의 공부</h1>
         <p${suggestPlacement ? ' id="first-study-guide"' : ''}>${suggestPlacement ? '12문제로 시작할 학기를 정해요' : bookLine || lead}</p>
       </div>
@@ -947,7 +1013,7 @@ function homeView() {
       </div>
     </div>
     <div class="desk"><div class="hero-actions${suggestPlacement ? ' first-study-actions' : ''}">${main}${suggestPlacement ? '' : second}</div>
-    ${suggestPlacement ? '<button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>' : ''}</div>
+    ${suggestPlacement ? '<button type="button" class="first-study-skip" data-act="questContinue">1학년부터 시작</button>' : ''}${weekStudyHTML()}</div>
   </section>
   ${away >= 3 ? `<div class="panel backcard"><div class="eyebrow">복학 환영</div>
     <b>다시 만나서 반가워요</b><p>앞 학기 문제로 5문제만 가볍게 풀어 봐요</p>
@@ -977,7 +1043,7 @@ function meView() {
   </div>
   ${STAGES.every(x => stageCleared(x.id)) ? gradPhotoHTML() : ''}
   <div class="panel stampcard"><div class="eyebrow">출석부 <span class="num">· 이번 달 ${s}일</span></div>${cells ? `<div class="stampgrid">${cells}</div>` : ''}
-    <div class="hint">카드를 보거나 문제를 풀면 그날 출석 도장이 찍혀요</div></div>
+    <div class="hint">수업이나 쪽지 시험을 끝낸 날 출석 도장이 찍혀요</div></div>
   ${growthHTML(true)}
   ${soundScoreHTML()}
   <div class="panel">
@@ -1649,37 +1715,30 @@ function placeDoneView(qz) {
   </div>`
 }
 
-// ───── 성취감: 오늘의 미션 · 복습 · 모의고사 · 성적표 ─────
+// ───── 오늘의 숙제 · 복습 · 모의고사 · 성적표 ─────
+function finishedLessons(t) { return t.homeworkRule === 2 ? Math.max(0, t.quizzes - (t.reviews || 0)) : t.quizzes }
 const MISSIONS = [
   { id: 'cards10', label: '단어 카드 10장 보기', need: 10, get: t => t.cards },
   { id: 'cards20', label: '단어 카드 20장 보기', need: 20, get: t => t.cards },
-  { id: 'quiz1', label: '수업 한 번 끝내기', need: 1, get: t => t.quizzes },
-  { id: 'quiz2', label: '수업 두 번 끝내기', need: 2, get: t => t.quizzes },
+  { id: 'quiz1', label: '수업 한 번 끝내기', need: 1, get: finishedLessons },
+  { id: 'quiz2', label: '수업 두 번 끝내기', need: 2, get: finishedLessons },
   { id: 'correct15', label: '정답 15개 맞히기', need: 15, get: t => t.correct },
   { id: 'correct30', label: '정답 30개 맞히기', need: 30, get: t => t.correct },
   { id: 'scene1', label: '회화 장면 하나 열어 보기', need: 1, get: t => t.scenes || 0 },
   { id: 'grammar3', label: '문법 3개 펼쳐 보기', need: 3, get: t => t.grammar },
   { id: 'stage1', label: '한 학기 통과하기', need: 1, get: t => t.stages },
-  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews || Number(dueKeys().length === 0), when: () => dueKeys().length > 0 },
+  { id: 'review1', label: '오늘 쪽지 시험 보기', need: 1, get: t => t.reviews || Number(t.homeworkRule !== 2 && dueKeys().length === 0) },
 ]
 // 처음 뽑은 오늘의 숙제를 저장해 복습 문제가 바뀌어도 그대로 보여 준다.
 function todayMissions(t = todayStats()) {
   const saved = Array.isArray(t.missions) ? [...new Set(t.missions)].map(id => MISSIONS.find(m => m.id === id)).filter(Boolean).slice(0, 3) : []
-  if (saved.length === 3) return saved
-  const seed = [...t.date].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 100003, 7)
-  const pool = MISSIONS.filter(m => !m.when || m.when())
-  const easy = pool.filter(m => ['cards10', 'quiz1'].includes(m.id)), rest = pool.filter(m => !['cards10', 'quiz1'].includes(m.id))
-  const out = saved.length ? saved : [easy[seed % easy.length]]
-  const family = m => m.id.replace(/\d+/, '')
-  let k = seed
-  while (out.length < 3 && rest.length) {
-    k = (k * 1103 + 12345) % 100003
-    const m = rest.splice(k % rest.length, 1)[0]
-    if (!out.some(x => family(x) === family(m))) out.push(m)
-  }
-  t.missions = out.map(m => m.id)
+  if (saved.length) return saved
+  const extra = Math.floor(Date.parse(t.date) / 86400000) % 2 === 0 ? 'quiz2' : 'stage1'
+  const ids = [...(dueKeys().length || t.reviews ? ['review1'] : []), 'quiz1', extra]
+  t.missions = ids
+  t.homeworkRule = 2
   saveProgress()
-  return out
+  return ids.map(id => MISSIONS.find(m => m.id === id))
 }
 function missionsHTML(t) {
   const ms = todayMissions(t), done = ms.filter(m => m.get(t) >= m.need).length
@@ -1692,7 +1751,7 @@ function missionsHTML(t) {
   }).join('')
   const chest = t.chest ? `<div class="chestrow open"><span class="chest" lang="ja">花</span><span>선생님 도장을 받았어요</span></div>`
     : done === ms.length ? `<div class="chestrow ready"><span class="chest shake" lang="ja">花</span><button class="btn pri" data-act="openChest">숙제 검사 받기</button></div>`
-    : `<div class="chestrow"><span class="chest locked" lang="ja">花</span><span>숙제 3개를 다 하면 선생님이 도장을 찍어 줘요</span></div>`
+    : `<div class="chestrow"><span class="chest locked" lang="ja">花</span><span>숙제를 다 하면 선생님이 도장을 찍어 줘요</span></div>`
   return `<div class="panel goals"><div class="eyebrow">오늘의 숙제 <span class="num">· ${done} / ${ms.length}</span></div>
     ${rows}${chest}</div>`
 }
@@ -2476,8 +2535,9 @@ function recordQuizAnswer(qz, q, ok, fast, at) {
   }
   // 고친 답: 틀렸던 문제를 다른 날 다시 맞히면 '이제 맞히는 문제'가 된다 (같은 날 다시 푼 것은 세지 않는다)
   const H = histOf()
-  if (!ok) { H[q.key] = { d: date, f: 0 }; const ks = Object.keys(H); if (ks.length > 1500) delete H[ks[0]] }
-  else if (H[q.key] && !H[q.key].f && H[q.key].d < date) { H[q.key] = { d: H[q.key].d, f: 1, on: date }; qz.grown = (qz.grown || 0) + 1 }
+  const studyDay = studyDate(at)
+  if (!ok) { H[q.key] = { d: studyDay, f: 0 }; const ks = Object.keys(H); if (ks.length > 1500) delete H[ks[0]] }
+  else if (H[q.key] && !H[q.key].f && H[q.key].d < studyDay) { H[q.key] = { d: H[q.key].d, f: 1, on: studyDay }; qz.grown = (qz.grown || 0) + 1 }
   // 마스터 별: 같은 문법·한자·문장을 3번 연속 맞히면 금별
   const mi = masterItem(q.key), ms = progress.master || (progress.master = {})
   qz.justMastered = false
@@ -2683,6 +2743,8 @@ const ACTIONS = {
       }
       qz.xp += 20 + bonus
       bumpToday('quizzes')
+      markStudyCompletion()
+      recordStudyStats(dueKeys().length, true, state.quizMode === 'review' ? qz.list.length : 0)
       qz.newBadges = checkBadges()
       saveProgress()
       addXP(20 + bonus)
@@ -2786,7 +2848,7 @@ const ACTIONS = {
   meReset() {
     if (!confirm('모든 공부 기록을 지울까요?\n성적, 고양이 친구, 상장, 복습 기록이 모두 사라지고 되돌릴 수 없어요')) return true
     if (!confirm('정말 지울까요? 먼저 "기록 내보내기"로 저장해 두는 걸 권해요')) return true
-    try { localStorage.removeItem(STORE_KEY) } catch { /* 무시 */ }
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(STUDY_STATS_KEY) } catch { /* 무시 */ }
     location.reload(); return true
   },
   meSound() { toggleSoundPanel(); return true },
@@ -3276,11 +3338,14 @@ function showOpening() {
   el.querySelector('.op-start').focus({ preventScroll: true })
 }
 
+// 예전 기록에서 수업을 끝냈다고 확인할 수 있는 오늘만 읽어 온다.
+if (!progress.weekGoal && progress.today.date === studyDate() && progress.today.quizzes > 0) markStudyCompletion()
 checkBadges(); saveProgress()
 
 // 화면을 먼저 그린다. 오프라인 준비가 실패해도 앱은 열려야 한다.
 render()
 showOpening()
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recordStudyStats(dueKeys().length) })
 
 // claude.ai 미리보기처럼 막힌 곳에서는 serviceWorker를 읽기만 해도 오류가 나므로 전부 try 안에서 한다
 try {

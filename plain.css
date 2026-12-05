@@ -357,14 +357,14 @@ main { padding-top: 8px; }
 
 /* 홈: 오늘의 공부를 한 장에 담는다. */
 main[data-view="home"] { padding-top: 0; }
-.hero { margin: 0 0 28px; border: 0; border-radius: 0; background: none; overflow: visible; }
-.room { padding: 16px 0 6px; border-top: 2px solid var(--grass); }
+.hero { margin: 0 0 6px; border: 0; border-radius: 0; background: none; overflow: visible; }
+.room { padding: 10px 0 4px; border-top: 2px solid var(--grass); }
 .board { padding: 0; border: 0; background: none; color: var(--ink); }
 .board .bd-date { color: var(--ink-2); font-size: 13px; }
-.board h1 { margin: 12px 0 4px; color: var(--ink); font-size: 32px; }
+.board h1 { margin: 8px 0 4px; color: var(--ink); font-size: 32px; }
 .board p { color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .classroom {
-  position: relative; display: flex; align-items: flex-end; min-height: clamp(162px, 47vw, 240px);
+  position: relative; display: flex; align-items: flex-end; min-height: clamp(150px, 42.5vw, 224px);
   margin: 12px 0 3px; padding: 0 8px; background: var(--sky);
 }
 .classroom .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-position: right center; }
@@ -381,6 +381,12 @@ main[data-view="home"] { padding-top: 0; }
 .desk .btn, main .desk .btn { min-height: 48px; font-size: 16px; }
 main .desk .btn.pri, main .questbar .btn.pri { background: var(--board); border-color: var(--board); color: var(--chalk); }
 .desk .first-study-actions { grid-template-columns: 1fr; }
+.home-week { display: grid; row-gap: 3px; padding: 10px 0 2px; color: var(--ink-2); font: 500 13px/18px var(--sans); word-break: keep-all; }
+.home-week p { margin: 0; }
+.home-week b { color: var(--ink); }
+.study-stats p { margin: 0 0 8px; font-size: 14px; }
+.study-stats-table { overflow-x: auto; }
+.study-stats-table th, .study-stats-table td { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
 .first-study-skip {
   min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--ink-2);
   font: 500 14px/1.4 var(--sans); text-decoration: underline; cursor: pointer;
@@ -706,13 +712,13 @@ main[data-view="book"]:has([data-book-next]) { padding-bottom: calc(max(124px, 2
 .done > .mascot { animation: viewIn 420ms var(--ease) both, catBreathe 3.6s ease-in-out 420ms infinite; }
 .biggrade span { animation: stampPress 420ms var(--ease) 250ms both; }
 .goals .goal .bar i, .qbar i { transform-origin: left; }
-.view-in .goals .goal .bar i { animation: grow 600ms var(--ease) 200ms both; }
+.view-in .goals .goal .bar i { animation: grow 300ms var(--ease) both; }
 @keyframes catBreathe { 0%, 100% { transform: none; } 50% { transform: translateY(-2%) rotate(-1.5deg); } }
 @keyframes bubbleIn { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 @keyframes stampPress { from { opacity: 0; transform: rotate(var(--r, -10deg)) scale(1.6); } to { opacity: 1; transform: rotate(var(--r, -10deg)) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .view-in, .qcard .bubble, .qcard .feedback, .ghero .mascot, .questhead .mascot, .qcard .qhead .mascot, .fixhead .fixcat, .nbcat, .hero .hero-mascot img, .done > .mascot,
-  .stgrid .stcard, main .corkboard .panel, .biggrade span, .goals .goal .bar i { animation: none; }
+  .stgrid .stcard, main .corkboard .panel, .biggrade span, .view-in .goals .goal .bar i { animation: none; }
   .stgrid .stcard:active { transform: none; }
 }
 
