@@ -14,6 +14,318 @@ function shuffle(list) {
 
 function wordById(id) { return WORDS.find(w => w.id === id) }
 
+const PRACTICE_REGISTER = { polite: '정중체', plain: '보통체' }
+const PRACTICE_REASONS = {
+  dictionaryMasu: 'ます 계열 어미는 정중체에서 쓰고, 붙이기 전에 동사 끝을 바꿔요.',
+  stackedMasu: '보통체 과거나 부정으로 끝난 동사에 ます를 덧붙이지 않아요.',
+  dictionaryPlain: '동사 끝을 보통체에 맞게 바꾼 뒤 た나 ない 계열 어미를 붙여요.',
+  godanNegative: '1그룹은 끝을 あ단으로 바꿔 ない나 なかった를 붙여요.',
+  aruNegative: 'ある의 보통체 부정은 ない, 과거 부정은 なかった예요.',
+  ichidanNegative: '2그룹은 끝의 る를 빼고 ない나 なかった를 붙여요.',
+  uNegative: '1그룹에서 う로 끝나면 あ 대신 わ로 바꿔 ない나 なかった를 붙여요.',
+  godanPast: '1그룹의 보통체 과거는 동사 끝에 맞춰 った·いた·いだ·んだ·した로 바꿔요.',
+  ikuPast: '行く의 보통체 과거는 行った(いった)예요.',
+  iCopula: 'い형용사에는 だ나 だった를 붙이지 않고 형용사 끝을 바꿔요.',
+  iEnding: 'い형용사는 과거나 부정을 만들 때 끝의 い를 빼고 해당 어미를 붙여요.',
+  naAsI: 'な형용사에는 い형용사 어미를 붙이지 않아요. な형용사에 맞는 끝말을 붙여요.',
+  naBeforeEnding: 'な형용사의 な는 명사를 꾸밀 때 붙여요. 문장을 끝낼 때는 だ나 です 계열 어미를 붙여요.',
+}
+
+function practiceFormLabel(word, form) {
+  return word.type ? FORM_LABEL[form].replace('현재·미래', '현재') : FORM_LABEL[form]
+}
+
+function practiceMeaning(meaning) {
+  return meaning.replace(/(^|,\s*)\(([^()]+)\)\s*/g, '$1$2 ').replace(/\s*\(([^()]+)\)/g, '·$1')
+}
+
+function practiceReason(word, error, register, form, right) {
+  if (word.group === 3) {
+    const answer = right.kanji === right.reading ? right.kanji : `${right.kanji}(${right.reading})`
+    const label = form === 'negative' ? '부정' : practiceFormLabel(word, form)
+    return `${word.kanji}의 ${PRACTICE_REGISTER[register]} ${label}은 ${answer}예요.`
+  }
+  const reason = PRACTICE_REASONS[error.type]
+  if (error.type === 'iEnding' && isIiAdjective(word)) return `${reason} いい 계열은 よ에서 시작해요.`
+  const godanNegative = word.group === 1 && (form === 'negative' || form === 'pastNegative')
+    && (error.type === 'godanNegative' || error.type === 'dictionaryPlain')
+  if (godanNegative && word.reading.endsWith('う')) return `${PRACTICE_REASONS.godanNegative} う는 わ로 바뀌어요.`
+  if (godanNegative && word.reading.endsWith('る') && word.reading !== 'ある') return `${PRACTICE_REASONS.godanNegative} ${word.kanji}는 る로 끝나도 1그룹이에요.`
+  return reason
+}
+
+function practiceAlternativeNegative(text) {
+  return /(?:くありません(?:でした)?|(?:じゃ|では)(?:な(?:い|かった)です|ありません(?:でした)?)|ではな(?:い|かった))$/.test(text)
+}
+
+function practiceMistakes(word, form, register) {
+  const errors = []
+  const add = (type, stem, ending, ambiguity) => errors.push({ ...inflected(stem, ending), type, ambiguity })
+  if (word.type === 'i') {
+    const polite = register === 'polite'
+    const ending = (polite ? ADJ_ENDINGS : PLAIN_ADJ_ENDINGS).i[form]
+    if (form !== 'present') add('iEnding', word.ruby, ending)
+    const copula = PLAIN_ADJ_ENDINGS.na[form]
+    if (copula.startsWith('じゃ')) {
+      add('iCopula', word.ruby, copula + (polite ? 'です' : ''), '확인하거나 되묻는 말로 읽힐 수 있어 제외')
+    }
+    // だです는 정중체 어미와 보통체 종결어미를 겹쳐 붙인 보기다.
+    const positive = form === 'past' || form === 'pastNegative' ? ['だった', 'だ'] : ['だ', 'だった']
+    for (const suffix of positive) add('iCopula', word.ruby, suffix + (polite ? 'です' : ''))
+    if (!polite) add('iCopula', word.ruby, positive[0] + 'です')
+  } else if (word.type === 'na') {
+    const endings = (register === 'polite' ? ADJ_ENDINGS : PLAIN_ADJ_ENDINGS).i
+    for (const other of [form, 'past', 'negative', 'pastNegative']) {
+      add('naAsI', word.ruby, endings[other])
+    }
+    const copula = (register === 'polite' ? ADJ_ENDINGS : PLAIN_ADJ_ENDINGS).na
+    for (const other of new Set([form, 'present', 'past'])) add('naBeforeEnding', word.ruby, 'な' + copula[other])
+  } else {
+    const last = word.reading.slice(-1)
+    const stem = trimKana(word.ruby, 1)
+    if (register === 'plain' && (form === 'negative' || form === 'pastNegative')) {
+      const suffix = form === 'negative' ? 'ない' : 'なかった'
+      if (last === 'う') add('uNegative', stem, 'あ' + suffix)
+      if (word.group === 1) add(word.reading === 'ある' ? 'aruNegative' : 'godanNegative', stem, suffix)
+      if (word.group === 2) add('ichidanNegative', stem, 'ら' + suffix)
+      add('dictionaryPlain', word.ruby, suffix)
+    }
+    if (register === 'plain' && form === 'past') {
+      if (word.group === 1) {
+        const type = word.reading === 'いく' ? 'ikuPast' : 'godanPast'
+        const correct = conjugate(word, form, register).ending
+        const endings = word.reading === 'いく' ? ['いた', 'きた'] : [I_ROW[last] + 'た', 'った']
+        for (const ending of new Set(endings)) {
+          if (ending !== correct) add(type, stem, ending)
+        }
+      }
+      const ambiguity = last === 'う' ? 'う동사 사전형에 た를 붙인 꼴은 방언 과거 표현과 겹칠 수 있어 제외' : undefined
+      add('dictionaryPlain', word.ruby, 'た', ambiguity)
+    }
+    // 활용한 어간 대신 사전형을 남기는 실수. 우선 질문과 같은 칸의 어미를 쓴다.
+    for (const other of new Set([form, ...FORMS])) {
+      errors.push({ ...commonMistake(word, other), type: 'dictionaryMasu' })
+    }
+    for (const plain of ['past', 'negative']) {
+      add('stackedMasu', conjugate(word, plain, 'plain').pairs, ENDINGS[form])
+    }
+  }
+  return errors
+}
+
+// 검토에서 다른 낱말과 겹친 활용 연습 후보. 표기만 저장하고 사전은 검사용으로만 쓴다.
+const PRACTICE_REJECTED_CHOICES = new Set([
+  'あない', 'いらない', 'いらなかった', 'きれいかった', 'しないました', 'しないます', 'しないません',
+  'しないませんでした', 'できらない', 'できらなかった', 'ないました', 'ないます', 'ないません', 'ないませんでした',
+  'もらない', 'もらなかった', '上がない', '上手い', '上手いです', '上手かった', '上手かったです',
+  '上手くない', '上手くないです', '上手くなかった', '上手くなかったです', '下手い', '下手いです', '下手かった',
+  '下手かったです', '下手くない', '下手くないです', '下手くなかった', '下手くなかったです', '会ない', '住った',
+  '倒った', '出った', '出るた', '分かない', '分かなかった', '勝つた', '勝つない',
+  '勝つなかった', '勝つました', '勝つます', '勝つません', '勝つませんでした', '勝ない', '取ない',
+  '叱ない', '叱なかった', '合ない', '吹くました', '吹くます', '吹ない', '呼った',
+  '咲った', '咲ない', '回ない', '回なかった', '困ない', '困なかった', '図ない',
+  '図なかった', '壊った', '壊ない', '壊なかった', '売らないました', '売らないます', '売らないません',
+  '売らないませんでした', '変い', '好きくない', '好きくないです', '好きくなかった', '好きくなかったです', '守ない',
+  '守なかった', '座ない', '座なかった', '引った', '引ない', '引なかった', '戦いた',
+  '戦ない', '戦なかった', '払いた', '払ない', '払なかった', '抱った', '押った',
+  '捨てらない', '捨てらなかった', '曲がない', '曲がなかった', '書くない', '書ない', '歌ない',
+  '歌なかった', '止まない', '止まなかった', '沸かない', '沸かなかった', '泣くない', '泣くなかった',
+  '洗ない', '洗なかった', '消すた', '消った', '消ない', '減らった', '満たない',
+  '満たなかった', '滑ない', '滑なかった', '焦ない', '焦なかった', '焼った', '焼ない',
+  '焼なかった', '特別い', '生きらない', '生きらなかった', '省った', '着きた', '着った',
+  '磨った', '稼ない', '稼なかった', '立ない', '笑ない', '笑なかった', '終わない',
+  '終わなかった', '続った', '置くない', '置った', '脱った', '行くた', '行くない',
+  '行くなかった', '訳ない', '訳なかった', '話った', '読った', '買ない', '貸ない',
+  '退った', '送ない', '選った', '選ない', '選なかった', '選ぶた', '閉めらない',
+  '閉めらなかった', '開きた', '開くた', '開ない', '降ない', '隠った', '隠ない',
+  '青いだ', '飛ない',
+])
+
+function practiceReading(text) {
+  return text.normalize('NFKC').replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
+}
+
+function practiceLexicon() {
+  const spelling = new Map()
+  const reading = new Map()
+  function add(kanji, kana, source) {
+    const entry = { kanji, kana, source }
+    if (kanji) spelling.set(kanji.normalize('NFKC'), entry)
+    if (kana) reading.set(practiceReading(kana), entry)
+  }
+  for (const word of [...WORDS, ...ADJECTIVES, ...NOUNS]) add(word.kanji, word.reading, word.meaning)
+  for (const card of Object.values(KANJI)) {
+    for (const [kanji, kana, meaning] of card.examples) add(kanji, kana, meaning)
+    for (const kana of card.kun) add('', kana.replace(/[()]/g, ''), '한자 훈독')
+  }
+  for (const [kanji, kana, meaning] of Object.values(HIGH_KANJI).flat()) add(kanji, kana, meaning)
+  for (const { w, r, m } of NUMBERS) add(w, r, m)
+  for (const word of ONO) add(word.word, word.word, word.meaning || '의성어·의태어')
+  for (const word of [...WORDS, ...ADJECTIVES]) {
+    for (const register of Object.keys(PRACTICE_REGISTER)) {
+      for (const form of FORMS) {
+        const result = (word.type ? adjForm : conjugate)(word, form, register)
+        add(result.kanji, result.reading, `${word.kanji}의 ${PRACTICE_REGISTER[register]} ${practiceFormLabel(word, form)}`)
+      }
+    }
+  }
+  // 같은 표기·읽기의 다른 낱말, 약어 또는 별도 동사의 활용도 제외한다.
+  add('切ない', 'せつない', '애절하다')
+  add('切なかった', 'せつなかった', '切ない의 과거')
+  add('行ない', 'おこない', '행동·행실')
+  add('要さない', 'ようさない', '要す의 부정')
+  add('要さなかった', 'ようさなかった', '要す의 과거 부정')
+  return { spelling, reading }
+}
+
+function conjugationPracticePool({ verbs = WORDS.filter(word => opened('verb', verbLevel(word))), onExcluded } = {}) {
+  const lexicon = practiceLexicon()
+  const questions = []
+  for (const word of [...verbs, ...ADJECTIVES]) {
+    const formOf = word.type ? adjForm : conjugate
+    const kind = word.type ? 'adjective' : 'verb'
+    for (const register of Object.keys(PRACTICE_REGISTER)) {
+      for (const [index, form] of FORMS.entries()) {
+        const right = formOf(word, form, register)
+        let other = FORMS[index % 2 === 0 ? index + 1 : index - 1]
+        let contrast = formOf(word, other, register)
+        if (practiceAlternativeNegative(contrast.kanji)) {
+          onExcluded?.({ word, kind, register, form, error: contrast, reason: '맞는 부정 표현과 끝이 겹쳐 다른 칸 보기에서 제외' })
+          other = FORMS[index - 2] // 정중체 な형용사의 부정형은 보기에서 빼고, 같은 시점의 긍정을 보여 준다.
+          contrast = formOf(word, other, register)
+        }
+        const mistakes = []
+        const seenSpelling = new Set([right.kanji, contrast.kanji])
+        const seenReading = new Set([practiceReading(right.reading), practiceReading(contrast.reading)])
+        for (const error of practiceMistakes(word, form, register)) {
+          const kana = practiceReading(error.reading)
+          if (seenSpelling.has(error.kanji) || seenReading.has(kana)) continue
+          seenSpelling.add(error.kanji)
+          seenReading.add(kana)
+          const match = lexicon.spelling.get(error.kanji.normalize('NFKC')) || lexicon.reading.get(kana)
+          const reason = error.ambiguity || (practiceAlternativeNegative(error.kanji) ? '맞는 부정 표현과 끝이 겹쳐 제외' : '')
+            || (match ? `${match.kanji || match.kana}(${match.kana})와 표기 또는 읽기가 겹침 · ${match.source}` : '')
+            || (PRACTICE_REJECTED_CHOICES.has(error.kanji) ? '검토에서 다른 낱말이나 그 활용과 겹쳐 제외' : '')
+          if (reason) onExcluded?.({ word, kind, register, form, error, reason })
+          else mistakes.push({ ...error, ok: false, reason: practiceReason(word, error, register, form, right) })
+        }
+        if (mistakes.length < 2 || right.kanji === contrast.kanji || right.reading === contrast.reading) {
+          onExcluded?.({ word, kind, register, form, reason: '서로 다른 보기 네 개를 만들 수 없어 이 칸은 출제하지 않음' })
+          continue
+        }
+        const label = practiceFormLabel(word, form), meaning = practiceMeaning(word.meaning)
+        questions.push({
+          key: `practice:${kind}:${word.id}:${register}:${form}`, kind, word, register, form,
+          label, meaning, prompt: `${word.kanji}(${meaning}) · ${PRACTICE_REGISTER[register]} · ${label}`,
+          choices: shuffle([
+            { ...right, ok: true },
+            { ...contrast, ok: false, type: 'otherForm', reason: `이 보기는 ${practiceFormLabel(word, other)} 칸에 들어가요.` },
+            ...mistakes.slice(0, 2),
+          ]),
+        })
+      }
+    }
+  }
+  return questions
+}
+
+const KARA_REASONS = {
+  verbDa: '동사에는 だ를 붙이지 않고 보통체 뒤에 바로 から를 이어요.',
+  verbPast: '사전형에 た를 덧붙이지 않아요. 동사 끝을 바꿔 보통체 과거를 만들어요.',
+  godanPast: '이 1그룹 동사의 보통체 과거는 끝이 った로 바뀌어요.',
+  kPast: '歩く의 보통체 과거는 歩いた(あるいた)예요.',
+  ikuPast: '行く의 보통체 과거는 行った(いった)예요. 오늘 할 일을 말하는 이 문장에는 사전형 行く가 들어가요.',
+  ikuKatta: '동사에는 かった를 붙이지 않아요. 오늘 할 일을 말하니 사전형 行く를 써요.',
+  verbNegative: '동사의 부정형은 사전형에 ない를 그대로 붙여 만들지 않아요.',
+  godanNegative: '이 1그룹 동사는 끝의 る를 ら로 바꾼 뒤 ない를 붙여요.',
+  negativeAsAdj: '동사의 부정에는 い형용사 어미 くない를 쓰지 않아요.',
+  ichidanPast: '이 2그룹 동사의 과거는 끝의 る를 빼고 た를 붙여요.',
+  ichidanNegativePast: '이 2그룹 동사의 과거 부정은 끝의 る를 빼고 なかった를 붙여요.',
+  negativePast: 'ない의 과거는 끝의 い를 빼고 かった를 붙인 なかった예요.',
+  iDa: 'い형용사는 だ 없이 보통체 뒤에 바로 から를 이어요.',
+  iPast: 'い형용사의 과거는 끝의 い를 빼고 かった를 붙여요.',
+  iPastCopula: 'い형용사에는 だった를 쓰지 않고, 끝의 い를 빼고 かった를 붙여요.',
+  iNegative: 'い형용사의 부정은 끝의 い를 빼고 くない를 붙여요.',
+  iNegativeCopula: 'い형용사의 부정은 じゃない 대신 くない로 만들어요.',
+  iiChange: 'いい를 바꿀 때는 よ에서 시작해요. 이 문장은 현재 긍정이므로 いい를 써요.',
+  naBefore: 'な형용사에서 な는 명사 앞에 쓰고, 이유를 말할 때는 だから로 이어요.',
+  naAsI: 'な형용사에는 い형용사 어미를 붙이지 않아요. 이 문장은 だから로 이어요.',
+  extraDa: '이유를 말하는 だから에는 だ를 한 번만 써요.',
+  nounNa: '명사로 이유를 말할 때는 な가 아니라 だ를 붙여 だから로 이어요.',
+  nounNi: '명사로 이유를 말할 때는 に 없이 だから로 이어요.',
+}
+
+// 문장, 정답, 한국어 뜻, [오답, 이유] 세 쌍. ＿ 바로 뒤에 から가 이미 있다.
+const KARA_PRACTICE = [
+  ['もうすぐ{雨|あめ}が＿から、{傘|かさ}を{持|も}って{行|い}きます。', '{降|ふ}る', '곧 비가 올 테니 우산을 가져갑니다.', [
+    ['{降|ふ}りくない', 'negativeAsAdj'], ['{降|ふ}るた', 'verbPast'], ['{降|ふ}るない', 'verbNegative'],
+  ]],
+  ['{今日|きょう}は{図書館|としょかん}に＿から、{本|ほん}を{返|かえ}せます。', '{行|い}く', '오늘은 도서관에 가니까 책을 반납할 수 있습니다.', [
+    ['{行|い}くだ', 'verbDa'], ['{行|い}くった', 'ikuPast'], ['{行|い}くかった', 'ikuKatta'],
+  ]],
+  ['{宿題|しゅくだい}がもう＿から、{少|すこ}し{休|やす}みます。', '{終|お}わった', '숙제가 이미 끝났으니까 잠깐 쉽니다.', [
+    ['{終|お}わりた', 'godanPast'], ['{終|お}わるた', 'verbPast'], ['{終|お}わらた', 'godanPast'],
+  ]],
+  ['{昨日|きのう}はたくさん＿から、{今日|きょう}は{足|あし}が{痛|いた}いです。', '{歩|ある}いた', '어제 많이 걸었으니까 오늘은 다리가 아픕니다.', [
+    ['{歩|ある}きた', 'kPast'], ['{歩|ある}くた', 'verbPast'], ['{歩|ある}くった', 'kPast'],
+  ]],
+  ['このバスは{学校|がっこう}の{前|まえ}に＿から、{次|つぎ}のバスに{乗|の}ります。', '{止|と}まらない', '이 버스는 학교 앞에 서지 않으니까 다음 버스를 탑니다.', [
+    ['{止|と}まるない', 'verbNegative'], ['{止|と}まりない', 'godanNegative'], ['{止|と}まらくない', 'negativeAsAdj'],
+  ]],
+  ['この{漢字|かんじ}の{読|よ}み{方|かた}が＿から、{先生|せんせい}に{聞|き}きます。', '{分|わ}からない', '이 한자를 어떻게 읽는지 모르니까 선생님께 물어봅니다.', [
+    ['{分|わ}かるない', 'verbNegative'], ['{分|わ}かりない', 'godanNegative'], ['{分|わ}からくない', 'negativeAsAdj'],
+  ]],
+  ['{今朝|けさ}は{朝|あさ}ご{飯|はん}を＿から、おなかがすいています。', '{食|た}べなかった', '오늘 아침에 밥을 먹지 않았으니까 배가 고픕니다.', [
+    ['{食|た}べるなかった', 'ichidanNegativePast'], ['{食|た}べらなかった', 'ichidanNegativePast'], ['{食|た}べないかった', 'negativePast'],
+  ]],
+  ['{昨日|きのう}はノートを{家|いえ}に＿から、{今日|きょう}はかばんに{入|い}れました。', '{忘|わす}れた', '어제 공책을 집에 두고 왔으니까 오늘은 가방에 넣었습니다.', [
+    ['{忘|わす}れるた', 'verbPast'], ['{忘|わす}れった', 'ichidanPast'], ['{忘|わす}れらた', 'ichidanPast'],
+  ]],
+  ['{今日|きょう}は{外|そと}が＿から、{家|いえ}で{勉強|べんきょう}します。', '{寒|さむ}い', '오늘은 밖이 추우니까 집에서 공부합니다.', [
+    ['{寒|さむ}いだ', 'iDa'], ['{寒|さむ}いかった', 'iPast'], ['{寒|さむ}いくない', 'iNegative'],
+  ]],
+  ['このスープは＿から、{子|こ}どもでもすぐ{飲|の}めます。', '{熱|あつ}くない', '이 수프는 뜨겁지 않으니까 아이도 바로 마실 수 있습니다.', [
+    ['{熱|あつ}いくない', 'iNegative'], ['{熱|あつ}くじゃない', 'iNegativeCopula'], ['{熱|あつ}くないだ', 'iDa'],
+  ]],
+  ['{昨日|きのう}の{練習|れんしゅう}は＿から、{家|いえ}でもう{一度|いちど}{復習|ふくしゅう}しました。', '{難|むずか}しかった', '어제 연습은 어려웠으니까 집에서 한 번 더 복습했습니다.', [
+    ['{難|むずか}しいかった', 'iPast'], ['{難|むずか}しだった', 'iPastCopula'], ['{難|むずか}しくた', 'iPast'],
+  ]],
+  ['{今日|きょう}は{天気|てんき}が＿から、{公園|こうえん}を{散歩|さんぽ}します。', 'いい', '오늘은 날씨가 좋으니까 공원을 산책합니다.', [
+    ['いいだ', 'iDa'], ['いいかった', 'iiChange'], ['いいくて', 'iiChange'],
+  ]],
+  ['この{部屋|へや}は＿から、{本|ほん}を{読|よ}むのにいいです。', '{静|しず}かだ', '이 방은 조용하니까 책 읽기에 좋습니다.', [
+    ['{静|しず}かな', 'naBefore'], ['{静|しず}かくて', 'naAsI'], ['{静|しず}かだだ', 'extraDa'],
+  ]],
+  ['{明日|あした}の{午後|ごご}は＿から、{一緒|いっしょ}に{勉強|べんきょう}できます。', 'ひまだ', '내일 오후에는 시간이 있으니까 같이 공부할 수 있습니다.', [
+    ['ひまな', 'naBefore'], ['ひまくて', 'naAsI'], ['ひまだだ', 'extraDa'],
+  ]],
+  ['この{道|みち}は{夜|よる}になると＿から、{明|あか}るい{道|みち}を{通|とお}ります。', '{危険|きけん}だ', '이 길은 밤이 되면 위험하니까 밝은 길로 다닙니다.', [
+    ['{危険|きけん}な', 'naBefore'], ['{危険|きけん}くて', 'naAsI'], ['{危険|きけん}だだ', 'extraDa'],
+  ]],
+  ['この{説明|せつめい}は＿から、みんなで{確認|かくにん}しましょう。', '{大切|たいせつ}だ', '이 설명은 중요하니까 다 같이 확인합시다.', [
+    ['{大切|たいせつ}な', 'naBefore'], ['{大切|たいせつ}くて', 'naAsI'], ['{大切|たいせつ}だだ', 'extraDa'],
+  ]],
+  ['{私|わたし}は{今週|こんしゅう}の＿から、{黒板|こくばん}を{消|け}します。', '{当番|とうばん}だ', '저는 이번 주 당번이니까 칠판을 지웁니다.', [
+    ['{当番|とうばん}な', 'nounNa'], ['{当番|とうばん}にだ', 'nounNi'], ['{当番|とうばん}だだ', 'extraDa'],
+  ]],
+  ['{明日|あした}は{学校|がっこう}が＿から、{家|いえ}で{本|ほん}を{読|よ}みます。', '{休|やす}みだ', '내일은 학교가 쉬는 날이니까 집에서 책을 읽습니다.', [
+    ['{休|やす}みな', 'nounNa'], ['{休|やす}みにだ', 'nounNi'], ['{休|やす}みだだ', 'extraDa'],
+  ]],
+  ['{今日|きょう}は{妹|いもうと}の＿から、{家|いえ}でケーキを{食|た}べます。', '{誕生日|たんじょうび}だ', '오늘은 여동생 생일이니까 집에서 케이크를 먹습니다.', [
+    ['{誕生日|たんじょうび}な', 'nounNa'], ['{誕生日|たんじょうび}にだ', 'nounNi'], ['{誕生日|たんじょうび}だだ', 'extraDa'],
+  ]],
+  ['{田中|たなか}さんは＿から、{本|ほん}の{整理|せいり}を{手伝|てつだ}います。', '{図書委員|としょいいん}だ', '다나카 씨는 도서위원이니까 책 정리를 돕습니다.', [
+    ['{図書委員|としょいいん}な', 'nounNa'], ['{図書委員|としょいいん}にだ', 'nounNi'], ['{図書委員|としょいいん}だだ', 'extraDa'],
+  ]],
+]
+
+function karaPracticeQuestions() {
+  return shuffle(KARA_PRACTICE.map(([sentence, answer, meaning, wrong]) => ({
+    sentence, meaning,
+    choices: shuffle([{ text: answer, ok: true }, ...wrong.map(([text, type]) => ({ text, ok: false, reason: KARA_REASONS[type] }))]),
+  })))
+}
+
 // 레벨링(level.js)이 있으면 잠긴 내용은 '전체' 퀴즈에서 뺀다
 function opened(kind, key) { return typeof isOpen !== 'function' || isOpen(kind, key) }
 
@@ -37,7 +349,6 @@ function pickKeys(wrongKeys, allKeys) {
 const NO_WILL = new Set(('kuru wakaru aru iru naru dekiru hajimaru owaru shiru mieru kikoeru kureru tomaru aku todoku umareru shinu chigau au_2 kawaru ochiru okureru komaru tsukareru hareru furu fuku saku naru_2 '
   + 'fueru kowareru wareru nareru taoreru moeru hieru nureru tariru kanjiru machigaeru awateru akogareru kimaru tsuzuku heru naoru atsumaru katazuku okoru okoru_2 niau suberu nokoru mayou korobu odoroku nayamu kanashimu yorokobu '
   + 'shippai chikoku kinchou nyuuin anshin kandou shinpai goukaku sotsugyou seikou keiken yureru tomadou katayoru otoru kotonaru itaru sokonau kuzureru midareru sugureru ochiiru kutsugaeru kagiru yomigaeru aseru heru_2 katamuku tomonau semaru yousuru eikyousuru haneisuru osoreru otozureru oyobosu kenensuru wasureru ushinau otosu makeru hanareru').split(' '))
-const A_ROW = { う: 'わ', く: 'か', ぐ: 'が', す: 'さ', つ: 'た', ぬ: 'な', ぶ: 'ば', む: 'ま', る: 'ら' }
 const E_ROW = { う: 'え', く: 'け', ぐ: 'げ', す: 'せ', つ: 'て', ぬ: 'ね', ぶ: 'べ', む: 'め', る: 'れ' }
 // kind: can 가능 · make 사역 · want 희망
 function verbVariant(word, kind, form) {
@@ -71,7 +382,6 @@ function verbChoices(word, form) {
 // 예전 열쇠("kaku:past")는 쪽지 시험에 남아 있을 때만 쓴다
 // 수동(~당하다)으로 묻기 어색한 자동사
 const INTRANS = new Set('行く 帰る 泳ぐ 歩く 走る 座る 住む 遊ぶ 着く 通う 立つ 休む 死ぬ 泣く 働く 登る 乗る 急ぐ 頑張る 踊る 勝つ 戦う 回る 会う 転ぶ 怒る 渡る 通る 曲がる 戻る 上がる 飛ぶ 動く 並ぶ 引っ越す 謝る 入る 笑う'.split(' '))
-const TE_ENDS = { う: 'って', つ: 'って', る: 'って', む: 'んで', ぶ: 'んで', ぬ: 'んで', く: 'いて', ぐ: 'いで', す: 'して' }
 const TE_BAD = { う: ['いて', 'んで', 'いで'], つ: ['ちて', 'いて', 'んで'], る: ['いて', 'んで', 'て'], む: ['って', 'みて', 'いで'], ぶ: ['って', 'いて', 'びて'], ぬ: ['って', 'いて', 'にて'], く: ['って', 'きて', 'んで'], ぐ: ['いて', 'って', 'んで'], す: ['って', 'いて', 'しって'] }
 const TE_RULE = { う: 'う·つ·る → って', つ: 'う·つ·る → って', る: 'う·つ·る → って', む: 'む·ぶ·ぬ → んで', ぶ: 'む·ぶ·ぬ → んで', ぬ: 'む·ぶ·ぬ → んで', く: 'く → いて', ぐ: 'ぐ → いで (탁음)', す: 'す → して' }
 const VERB_KIND = { pot: ['~할 수 있다 (가능)', w => E_ROW[w] ], pas: ['~되다·~당하다 (수동)', w => A_ROW[w] + 'れ'], cau: ['~하게 하다 (사역)', w => A_ROW[w] + 'せ'], cp: ['시켜서 억지로 ~하다 (사역수동)', w => A_ROW[w] + 'せられ'] }
@@ -94,7 +404,7 @@ function makeVerbNew(key) {
     right: `${w.kanji} = ${w.meaning}`, wrong: `${w.kanji} = ${w.reading} (${w.meaning})`,
     review: `<span class="jp" lang="ja">${rubyHTML(w.ruby)}</span><span class="dim">${w.meaning}</span>` }
   if (form === 'te' || form === 'ta') {
-    const go = w.kanji === '行く', ok = go ? 'って' : TE_ENDS[end], to = t => form === 'te' ? t : t.slice(0, -1) + (t.endsWith('で') ? 'だ' : 'た')
+    const go = w.kanji === '行く', ok = go ? 'って' : TE_ENDS[end], to = t => form === 'te' ? t : taFromTe(t)
     // 다른 동사의 실제 꼴(頼って·探って)이 되는 것은 다른 틀린 꼴로 바꾼다
     const stem = w.kanji.slice(0, -1), real = new Set(WORDS.map(x => x.group === 1 && x.kanji !== w.kanji ? x.kanji.slice(0, -1) + TE_ENDS[x.kanji.slice(-1)] : x.group === 2 ? x.kanji.slice(0, -1) + 'て' : '')), cand = go ? ['いて', 'きて', 'んで'] : [...TE_BAD[end], 'いて', 'んで', 'いで', 'して']
     const REAL_TE = ['頼って', '探って', '返って', '鳴いて', '笑んで']

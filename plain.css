@@ -72,6 +72,62 @@ main .panel.qcard { border-top: 1px solid var(--line); }
 .seg, .tabs, .tabs.cardtabs { background: none; padding: 0; border-radius: 0; border-bottom: 1px solid var(--line); gap: 4px; }
 .seg button, .tabs button { border-radius: 0; background: none; box-shadow: none; color: var(--ink-2); }
 .seg button.on, .tabs button.on { background: none; box-shadow: inset 0 -3px 0 var(--pri); color: var(--ink); }
+.conj-register { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1.5px solid var(--edge); border-radius: 3px; }
+.conj-register button { min-height: 44px; border: 0; background: var(--card); color: var(--ink-2); font: 600 14px var(--sans); }
+.conj-register button + button { border-left: 1.5px solid var(--edge); }
+.conj-register button[aria-pressed="true"] { background: var(--board); color: var(--chalk); }
+.seg.conj-modes { gap: 0; padding: 0; background: none; }
+.seg.conj-modes button { padding-inline: 2px; border-bottom: 3px solid transparent; font-size: 14px; }
+.seg.conj-modes button.on { border-bottom-color: var(--pri); box-shadow: none; }
+.practice-submodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; border: 1px solid var(--edge); border-radius: 3px; }
+.practice-submodes button { min-height: 44px; border: 0; background: var(--card); color: var(--ink-2); font: 600 14px var(--sans); }
+.practice-submodes button + button { border-left: 1px solid var(--edge); }
+.practice-submodes button[aria-pressed="true"] { background: var(--board); color: var(--chalk); }
+.conj-practice { padding: 12px; }
+.practice-count { margin: 0; color: var(--ink-2); font-size: 13px; text-align: right; }
+.practice-question { margin: 8px 0 14px; font-size: 18px; line-height: 1.6; }
+.practice-question small { display: block; color: var(--ink-2); font-size: 14px; font-weight: 500; }
+.practice-sentence { line-height: 1.8; font-weight: 600; }
+.practice-gap { color: var(--pri); white-space: nowrap; }
+.practice-choices { display: grid; gap: 6px; }
+.practice-choice { min-height: 44px; padding: 4px 8px; border: 1.5px solid var(--edge); border-radius: 3px; background: var(--card); color: var(--ink); font-size: 18px; line-height: 1.55; }
+.practice-choice:disabled { opacity: 1; }
+.practice-choice.ok { border-color: var(--ok-b); background: var(--ok-t); color: var(--ok-ink); }
+.practice-choice.miss { border-color: var(--ng-b); background: var(--ng-t); color: var(--ng-ink); }
+.practice-feedback-slot { display: grid; margin-top: 12px; }
+.practice-feedback { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; padding-top: 8px; border-top: 1px solid var(--edge); font-size: 14px; }
+.practice-feedback p { margin: 4px 0 0; color: var(--ink-2); }
+.practice-placeholder { visibility: hidden; }
+.conj-practice .btn { min-height: 44px; border-radius: 3px; box-shadow: none; }
+.practice-result { margin: 4px 0 14px; }
+.conj-register + table td .jp, .conj-register + .tablewrap .alltable td { line-height: 1.6; }
+.conj-register + table { table-layout: fixed; }
+.conj-register + table tr:first-child th:first-child { width: 56px; }
+main[data-view="conj"] .conj-register + table:not(.plain-verb-table) tr:first-child th:first-child { width: 70px; }
+.conj-register + table tr:first-child th:nth-child(2) { width: 35%; }
+.conj-register + table td .ko { overflow-wrap: anywhere; }
+.conj-register + table td .jp, .conj-register + .tablewrap td > [lang="ja"] { display: block; }
+.conj-form { font-size: max(13px, 1em); white-space: normal; word-break: normal; }
+.conj-form ruby { white-space: nowrap; }
+.conj-form .end, .alltable td .conj-form .end { display: inline-block; white-space: nowrap; }
+.plain-verb-table .end { color: var(--ink-3); }
+.alltable .ko { color: var(--ink-2); overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .conj-register + .adjtable, .conj-register + .adjtable tbody { display: block; }
+  .conj-register + .adjtable tr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .conj-register + .adjtable tr:first-child th:first-child { display: none; }
+  .conj-register + .adjtable tr:first-child th:nth-child(2) { width: auto; }
+  .conj-register + .adjtable tr:not(:first-child) th { grid-column: 1 / -1; padding-block: 4px; }
+  .conj-register + .adjtable td { padding-inline: 4px; }
+}
+@media (max-width: 360px) {
+  .conj-register + table tr:first-child th:first-child { width: 44px; }
+  .conj-register + table tr:first-child th:nth-child(2) { width: 36%; }
+  main[data-view="conj"] .panel .conj-register + table:not(.plain-verb-table) tr:first-child th:first-child { width: 62px; }
+  .panel .conj-register + table :is(th,td),
+  main[data-view="conj"] .panel .conj-register + table:not(.alltable) :is(th,td) { padding-inline: 4px; }
+  .conj-register + .tablewrap .alltable tbody tr { padding-inline: 6px; }
+}
 
 /* 화면 머리: 그림 없는 제목 */
 .ghero, .ghero.thero, .sorihero, .questhead, .banner { display: block; position: static; border: 0; border-radius: 0; background: none; padding: 0 0 12px; margin: 0 0 8px; min-height: 0; aspect-ratio: auto; overflow: visible; }

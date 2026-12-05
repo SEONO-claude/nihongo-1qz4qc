@@ -1134,20 +1134,40 @@ function cardSize(text) {
   return n <= 3 ? 'lg' : n <= 5 ? '' : n <= 6 ? 'sm' : 'xs'
 }
 
+function registerToggle(action, register) {
+  const buttons = [['polite', '정중체'], ['plain', '보통체']].map(([value, label]) => {
+    return `<button type="button" data-act="${action}" data-register="${value}" aria-pressed="${value === register}">${label}</button>`
+  }).join('')
+  return `<div class="conj-register" role="group" aria-label="말투 고르기">${buttons}</div>`
+}
+
+function setRegister(button, key) {
+  if (button.getAttribute('aria-pressed') === 'true') return true
+  state[key] = button.dataset.register
+  render()
+  app.querySelector(`[data-act="${button.dataset.act}"][aria-pressed="true"]`)?.focus({ preventScroll: true })
+  return true
+}
+
+function conjugatedHTML({ stem, ending }) {
+  return `<span class="conj-form">${rubyHTML(stem)}${stem.length ? '<wbr>' : ''}<span class="end">${ending}</span></span>`
+}
+
 // 형용사 카드: 네 가지 형태 표 (붙이는 부분은 흐리게)
 function adjTable(a) {
+  const register = state.adjRegister || 'polite'
+  const ko = register === 'plain' ? a.koPlain : a.ko
   const cell = f => {
-    const c = adjForm(a, f)
-    return `<td><span class="jp" lang="ja">${rubyHTML(c.stem)}<span class="end">${c.ending}</span></span><span class="ko">${a.ko[FORMS.indexOf(f)]}</span></td>`
+    return `<td><span class="jp" lang="ja">${conjugatedHTML(adjForm(a, f, register))}</span><span class="ko">${ko[FORMS.indexOf(f)]}</span></td>`
   }
-  return `<table class="adjtable">
+  return `${registerToggle('adjRegister', register)}<table class="adjtable">
     <tr><th></th><th>긍정</th><th>부정</th></tr>
     <tr><th>현재</th>${cell('present')}${cell('negative')}</tr>
     <tr><th>과거</th>${cell('past')}${cell('pastNegative')}</tr>
   </table>
   <div class="rule"><p>${a.type === 'i'
-    ? (a.reading === 'いい' ? 'いい는 예외예요. 과거와 부정에서는 よ-로 바뀌어요 (よかった, よくない)' : 'い형용사는 끝의 い를 빼고 かった·くない를 붙여요')
-    : 'な형용사는 です·でした·じゃないです를 그대로 붙여요'}</p></div>`
+    ? (isIiAdjective(a) ? 'いい는 예외예요. 과거와 부정에서는 よ-로 바뀌어요 (よかった, よくない)' : 'い형용사는 끝의 い를 빼고 かった·くない를 붙여요')
+    : register === 'plain' ? 'な형용사는 だ·だった·じゃない·じゃなかった를 붙여요' : 'な형용사는 です·でした·じゃないです를 그대로 붙여요'}</p></div>`
 }
 
 function cardsView() {
@@ -1204,20 +1224,88 @@ function markSeen() {
 
 // ───── 동사 변화표 ─────
 function conjView() {
-  const modes = [['one', '동사 하나'], ['all', '전체 표']]
-    .map(([m, label]) => `<button class="${state.conjMode === m ? 'on' : ''}" data-act="conjMode" data-mode="${m}">${label}</button>`).join('')
-  return `<div class="tabs">${modes}</div>` + (state.conjMode === 'all' ? conjAllView() : conjOneView())
+  const modes = [['one', '동사 하나'], ['all', '전체 표'], ['practice', '활용 연습']]
+    .map(([m, label]) => `<button class="${state.conjMode === m ? 'on' : ''}" data-act="conjMode" data-mode="${m}" aria-pressed="${state.conjMode === m}">${label}</button>`).join('')
+  const register = state.verbRegister || 'polite'
+  const content = state.conjMode === 'practice' ? conjPracticeView() : state.conjMode === 'all' ? conjAllView(register) : conjOneView(register)
+  return `<div class="seg seg3 conj-modes">${modes}</div>${content}`
 }
 
-// 전체 표: 동사 30개 × 4형태. 어미(ます 등)는 흐리게 해서 바뀌는 부분이 보이게 한다.
-function conjAllView() {
+function startConjPractice() {
+  if (state.conjPracticeKind === 'kara') {
+    state.conjKara = { list: karaPracticeQuestions(), index: 0, picked: null, right: 0 }
+    return
+  }
+  const pool = shuffle(conjugationPracticePool())
+  const used = new Set()
+  const list = []
+  for (const register of Object.keys(PRACTICE_REGISTER)) {
+    for (const kind of ['verb', 'adjective']) {
+      let count = kind === 'verb' ? 3 : 2
+      for (const question of pool) {
+        if (question.register !== register || question.kind !== kind || used.has(question.word)) continue
+        used.add(question.word)
+        list.push(question)
+        if (--count === 0) break
+      }
+    }
+  }
+  state.conjPractice = { list: shuffle(list), index: 0, picked: null, right: 0 }
+}
+
+function currentConjPractice() {
+  return state.conjPracticeKind === 'kara' ? state.conjKara : state.conjPractice
+}
+
+function conjPracticeView() {
+  const kind = state.conjPracticeKind || 'form'
+  const modes = [['form', '형태 고르기'], ['kara', 'から 잇기']].map(([id, label]) =>
+    `<button type="button" data-act="conjPracticeKind" data-kind="${id}" aria-pressed="${kind === id}">${label}</button>`).join('')
+  const tabs = `<div class="practice-submodes" role="group" aria-label="연습 고르기">${modes}</div>`
+  const run = currentConjPractice()
+  const question = run.list[run.index]
+  if (!question) return `${tabs}<section class="panel conj-practice">
+    <p class="practice-result" role="status">${run.list.length}문제 중 <b>${run.right}문제</b> 맞혔어요</p>
+    <button class="btn pri" data-act="restartConjPractice">다시 풀기</button>
+  </section>`
+  const picked = run.picked === null ? null : question.choices[run.picked]
+  const choices = question.choices.map((choice, i) => {
+    const mark = picked && choice.ok ? ' ok' : picked === choice ? ' miss' : ''
+    const label = question.sentence ? furi(choice.text) : rubyHTML(choice.pairs)
+    return `<button type="button" class="practice-choice${mark}" data-act="pickConjPractice" data-index="${i}" lang="ja" ${picked ? 'disabled' : ''}>${label}</button>`
+  }).join('')
+  const feedback = (choice, visible) => `<div class="practice-feedback${visible ? '' : ' practice-placeholder'}" ${visible ? '' : 'aria-hidden="true" inert'}>
+    <div${visible ? ' role="status"' : ''}><b>${choice.ok ? '정답이에요' : '정답을 확인해요'}</b>${choice.reason ? `<p>${choice.reason}</p>` : ''}</div>
+    <button class="btn pri" data-act="nextConjPractice">${run.index + 1 === run.list.length ? '결과 보기' : '계속'}</button>
+  </div>`
+  const title = question.sentence
+    ? `<span class="practice-sentence" lang="ja">${furi(question.sentence).replace('＿', '<span class="practice-gap" aria-label="빈칸">＿</span>')}</span><small>${question.meaning}</small>`
+    : `<span lang="ja">${rubyHTML(question.word.ruby)}</span> (${question.meaning})<small>${PRACTICE_REGISTER[question.register]} · ${question.label}</small>`
+  return `${tabs}<section class="panel conj-practice" aria-label="${question.sentence ? 'から 잇기' : '형태 고르기'}">
+    <p class="practice-count">${run.index + 1} / ${run.list.length}</p>
+    <h2 class="practice-question" tabindex="-1">${title}</h2>
+    <div class="practice-choices">${choices}</div>
+    <div class="practice-feedback-slot">${question.choices.map(choice => feedback(choice, false)).join('')}${picked ? feedback(picked, true) : ''}</div>
+  </section>`
+}
+
+function renderConjPractice(focus) {
+  render()
+  app.querySelector(focus)?.focus({ preventScroll: true })
+  return true
+}
+
+// 전체 표: 열린 동사마다 네 형태를 보이고, 어미는 흐리게 그린다.
+function conjAllView(register) {
+  const plain = register === 'plain'
+  const labels = plain ? { ...FORM_LABEL, present: '현재 긍정', negative: '현재 부정' } : FORM_LABEL
   if (state.conjLevel && state.conjLevel !== 'all' && !isOpen('verb', state.conjLevel)) state.conjLevel = 'all'
   const lvOK = w => isOpen('verb', verbLevel(w)) && (!state.conjLevel || state.conjLevel === 'all' || verbLevel(w) === state.conjLevel)
   const counts = [0, 1, 2, 3].map(g => WORDS.filter(w => lvOK(w) && (!g || w.group === g)).length)
   const levels = ['all', ...Object.keys(VERB_LEVELS)].map(l => { const open = l === 'all' || isOpen('verb', l)
     return `<button class="${(state.conjLevel || 'all') === l ? 'on' : ''}${open ? '' : ' locked'}" data-act="conjLevel" data-level="${l}" ${open ? '' : 'aria-disabled="true"'}>${open ? '' : LOCK}${l === 'all' ? '열린 동사 전체' : VERB_LEVELS[l]}<span class="num">${l === 'all' ? WORDS.filter(w => isOpen('verb', verbLevel(w))).length : WORDS.filter(w => verbLevel(w) === l).length}</span></button>` }).join('')
   const filters = levels + '<span class="fsep"></span>' + [0, 1, 2, 3].map(g => `<button class="${state.conjGroup === g ? 'on' : ''}" data-act="conjGroup" data-group="${g}">${g ? `${g}그룹` : '모든 그룹'}<span class="num">${counts[g]}</span></button>`).join('')
-  const form = (w, f) => `<td data-label="${FORM_LABEL[f]}"><span lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></span></td>`
+  const form = (w, f) => `<td data-label="${labels[f]}"><span lang="ja">${conjugatedHTML(conjugate(w, f, register))}</span>${plain ? `<span class="ko">${w.koPlain[FORMS.indexOf(f)]}</span>` : ''}</td>`
   const rows = WORDS.map((w, i) => ({ w, i })).filter(({ w }) => lvOK(w) && (!state.conjGroup || w.group === state.conjGroup))
     .map(({ w, i }) => `<tr data-verb="${i}" tabindex="0">
       <th scope="row"><span lang="ja">${rubyHTML(w.ruby)}</span><small>${w.meaning}${w.note ? ' · 예외' : ''}</small></th>
@@ -1225,9 +1313,10 @@ function conjAllView() {
   return `
   <div class="filters">${filters}</div><p class="locknote unlock-note" role="status"></p>
   <div class="panel">
+    ${registerToggle('verbRegister', register)}
     <div class="tablewrap">
       <table class="alltable">
-        <thead><tr><th>동사</th>${FORMS.map(f => `<th>${FORM_LABEL[f]}</th>`).join('')}</tr></thead>
+        <thead><tr><th>동사</th>${FORMS.map(f => `<th>${labels[f]}</th>`).join('')}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
@@ -1235,18 +1324,21 @@ function conjAllView() {
   </div>`
 }
 
-function conjOneView() {
+function conjOneView(register) {
   const openN = WORDS.filter(x => isOpen('verb', verbLevel(x))).length   // 동사는 쉬운 수준부터 차례로 들어 있다
   if (state.verb >= openN) state.verb = openN - 1
   const w = WORDS[state.verb]
+  const plain = register === 'plain'
   const cell = f => {
-    const c = conjugate(w, f)
     const i = FORMS.indexOf(f)
-    const ko = f === 'present' ? `${w.ko[0]} / ${w.fut}` : w.ko[i]
-    return `<td><span class="jp" lang="ja">${rubyHTML(masuStem(w))}<span class="end">${ENDINGS[f]}</span></span><span class="ko">${ko}</span></td>`
+    const ko = plain ? w.koPlain[i] : f === 'present' ? `${w.ko[0]} / ${w.fut}` : w.ko[i]
+    return `<td><span class="jp" lang="ja">${conjugatedHTML(conjugate(w, f, register))}</span><span class="ko">${ko}</span></td>`
   }
-  const now = conjugate(w, 'present')
   const options = verbOptions(state.verb)
+  const rule = plain ? '<div class="rule"><p>현재 긍정은 사전형이에요. 현재 부정은 ない, 과거 부정은 なかった로 끝나요.</p></div>' :
+    `<div class="rule"><p>${ruleText(w)}</p>
+      <span class="jp" lang="ja">${rubyHTML(w.ruby)} → ${rubyHTML(masuStem(w))} + ます</span></div>`
+  const now = plain ? null : conjugate(w, 'present')
   return `
   <div class="picker">
     <button class="btn icon-only" data-act="prevVerb" aria-label="이전 동사" ${state.verb === 0 ? 'disabled' : ''}>${icon('left')}</button>
@@ -1255,21 +1347,21 @@ function conjOneView() {
   </div>
   <div class="panel">
     <div class="verbhead">${masuRow(w.ruby, { size: 'sm' })}<div><div class="vmean">${w.meaning}</div><div class="vgroup">${VERB_LEVELS[verbLevel(w)]} 동사 · ${GROUP_LABEL[w.group]}</div></div></div>
-    <table>
+    ${registerToggle('verbRegister', register)}
+    <table${plain ? ' class="plain-verb-table"' : ''}>
       <tr><th></th><th>긍정</th><th>부정</th></tr>
-      <tr><th>현재·미래</th>${cell('present')}${cell('negative')}</tr>
+      <tr><th>${plain ? '현재' : '현재·미래'}</th>${cell('present')}${cell('negative')}</tr>
       <tr><th>과거</th>${cell('past')}${cell('pastNegative')}</tr>
     </table>
-    <div class="rule"><p>${ruleText(w)}</p>
-      <span class="jp" lang="ja">${rubyHTML(w.ruby)} → ${rubyHTML(masuStem(w))} + ます</span></div>
+    ${rule}
     ${w.note ? `<div class="note">${w.note}</div>` : ''}
   </div>
-  <div class="panel">
+  ${now ? `<div class="panel">
     <div class="hd">“${w.fut}”는 어떻게 말할까요</div>
     <div class="row"><span class="jp" lang="ja"><ruby>今<rt>いま</rt></ruby> ${rubyHTML(now.pairs)}</span><span class="dim">지금 ${w.ko[0]}</span></div>
     <div class="row"><span class="jp" lang="ja"><ruby>明日<rt>あした</rt></ruby> ${rubyHTML(now.pairs)}</span><span class="dim">내일 ${w.fut}</span></div>
     <div class="note">일본어에는 “~할 겁니다”만을 위한 형태가 없어요. 같은 ます형을 써도 明日(내일)처럼 미래를 나타내는 말이 있으면 미래의 일로 이해해요.</div>
-  </div>`
+  </div>` : ''}`
 }
 
 // ───── 문법 ─────
@@ -2174,11 +2266,17 @@ function fitQuestion() {
   if (qz.tightAt === cur && over()) { qz.tightMost = true; card.classList.add('tightest') }
 }
 function showFeedback() {
-  const next = document.getElementById('nextbtn')
-  if (next) next.focus({ preventScroll: true })
-  const real = document.querySelector('.fbreal')
-  if (real) { const over = real.getBoundingClientRect().bottom + 12 - innerHeight; const q = document.querySelector('.qcard > .q'), room = q ? q.getBoundingClientRect().top - 8 : over
-    const top = Math.min(over, Math.max(room, 0)); if (over > 0 && top > 0) window.scrollBy({ top, behavior: 'smooth' }) }
+  const practice = state.view === 'conj'
+  const real = document.querySelector(practice ? '.practice-feedback:not(.practice-placeholder)' : '.fbreal')
+  const next = practice ? real?.querySelector('button') : document.getElementById('nextbtn')
+  next?.focus({ preventScroll: true })
+  if (!real) return
+  const tabTop = practice ? document.querySelector('.tabbar')?.getBoundingClientRect().top : undefined
+  const bottom = Math.min(innerHeight, tabTop ?? innerHeight)
+  const over = real.getBoundingClientRect().bottom + 12 - bottom
+  const q = practice ? null : document.querySelector('.qcard > .q')
+  const top = q ? Math.min(over, Math.max(q.getBoundingClientRect().top - 8, 0)) : over
+  if (top > 0) window.scrollBy({ top, behavior: practice && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 // 틀렸던 문제의 기록 { d: 마지막으로 틀린 날, f: 이제 맞히는지, on: 맞힌 날 }. 처음에는 쪽지 시험 기록에서 옮겨 온다
 function histOf() {
@@ -2453,7 +2551,44 @@ const ACTIONS = {
   },
   todayKanji() { const c = dailyKanji(); state.grade = KANJI[c].grade; go('kanji'); openKanjiChar(c); return true },
   grade(btn) { closePane(); state.grade = Number(btn.dataset.grade); state.kanji = null },
-  conjMode(btn) { state.conjMode = btn.dataset.mode },
+  conjMode(btn) {
+    state.conjMode = btn.dataset.mode
+    if (state.conjMode === 'practice' && !currentConjPractice()) startConjPractice()
+    render()
+    app.querySelector('.conj-modes button.on')?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+    return true
+  },
+  conjPracticeKind(btn) {
+    state.conjPracticeKind = btn.dataset.kind
+    if (!currentConjPractice()) startConjPractice()
+    return renderConjPractice('.practice-submodes button[aria-pressed="true"]')
+  },
+  pickConjPractice(btn) {
+    const run = currentConjPractice(), index = Number(btn.dataset.index)
+    const choice = run.list[run.index]?.choices[index]
+    if (run.picked !== null || !choice) return true
+    run.picked = index
+    if (choice.ok) run.right++
+    render()
+    showFeedback()
+    return true
+  },
+  nextConjPractice() {
+    const run = currentConjPractice()
+    if (run.picked === null) return true
+    run.index++
+    run.picked = null
+    window.scrollTo(0, 0)
+    return renderConjPractice(run.index < run.list.length ? '.practice-question' : '[data-act="restartConjPractice"]')
+  },
+  restartConjPractice() {
+    startConjPractice()
+    window.scrollTo(0, 0)
+    return renderConjPractice('.practice-question')
+  },
+  verbRegister(btn) { return setRegister(btn, 'verbRegister') },
+  adjRegister(btn) { return setRegister(btn, 'adjRegister') },
   quizMode(btn) { state.quizMode = btn.dataset.mode; newQuiz() },
   quizGrade(btn) { state.quizGrade = Number(btn.dataset.grade); newQuiz() },
   restartQuiz() { newQuiz() },

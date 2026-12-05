@@ -3,6 +3,8 @@
 
 // 1그룹: 끝 글자를 い단으로 (飲む → 飲み)
 const I_ROW = { 'う':'い', 'く':'き', 'ぐ':'ぎ', 'す':'し', 'つ':'ち', 'ぬ':'に', 'ぶ':'び', 'む':'み', 'る':'り' }
+const A_ROW = { う: 'わ', く: 'か', ぐ: 'が', す: 'さ', つ: 'た', ぬ: 'な', ぶ: 'ば', む: 'ま', る: 'ら' }
+const TE_ENDS = { う: 'って', つ: 'って', る: 'って', む: 'んで', ぶ: 'んで', ぬ: 'んで', く: 'いて', ぐ: 'いで', す: 'して' }
 
 const FORMS = ['present', 'past', 'negative', 'pastNegative']
 const ENDINGS = { present: 'ます', past: 'ました', negative: 'ません', pastNegative: 'ませんでした' }
@@ -29,9 +31,40 @@ function pairsToText(pairs) {
   return { kanji: pairs.map(p => p[0]).join(''), reading: pairs.map(p => p[1] || p[0]).join('') }
 }
 
-function conjugate(word, form) {
-  const pairs = [...masuStem(word), [ENDINGS[form], '']]
-  return { pairs, ...pairsToText(pairs) }
+function inflected(stem, ending) {
+  const pairs = [...stem, [ending, '']]
+  return { stem, ending, pairs, ...pairsToText(pairs) }
+}
+
+function taFromTe(ending) { return ending.slice(0, -1) + (ending.endsWith('で') ? 'だ' : 'た') }
+
+// 끝의 가나만 바꾸고 앞의 후리가나는 보존한다.
+function trimKana(pairs, length) {
+  const stem = pairs.map(p => p.slice())
+  stem[stem.length - 1][0] = stem[stem.length - 1][0].slice(0, -length)
+  return stem.filter(([text]) => text !== '')
+}
+
+function plainVerbForm(word, form) {
+  const last = word.reading.slice(-1)
+  const suru = word.group === 3 && word.reading.endsWith('する')
+  const stem = trimKana(word.ruby, suru ? 2 : 1)
+  if (form === 'present') return inflected(stem, suru ? 'する' : last)
+  if (form === 'past') {
+    if (suru) return inflected(stem, 'した')
+    if (word.group === 3) return inflected([['来', 'き']], 'た')
+    if (word.group === 2) return inflected(stem, 'た')
+    return inflected(stem, taFromTe(word.reading === 'いく' ? 'って' : TE_ENDS[last]))
+  }
+  const negative = form === 'negative' ? 'ない' : 'なかった'
+  if (word.reading === 'ある') return inflected([], negative)
+  if (suru) return inflected(stem, 'し' + negative)
+  if (word.group === 3) return inflected([['来', 'こ']], negative)
+  return inflected(stem, word.group === 1 ? A_ROW[last] + negative : negative)
+}
+
+function conjugate(word, form, register = 'polite') {
+  return register === 'plain' ? plainVerbForm(word, form) : inflected(masuStem(word), ENDINGS[form])
 }
 
 // 초보가 자주 하는 실수: 사전형에 ます를 그대로 붙인다 (飲むました)
@@ -47,21 +80,27 @@ const ADJ_ENDINGS = {
   i: { present: 'いです', past: 'かったです', negative: 'くないです', pastNegative: 'くなかったです' },
   na: { present: 'です', past: 'でした', negative: 'じゃないです', pastNegative: 'じゃなかったです' },
 }
+const PLAIN_ADJ_ENDINGS = {
+  i: { present: 'い', past: 'かった', negative: 'くない', pastNegative: 'くなかった' },
+  na: { present: 'だ', past: 'だった', negative: 'じゃない', pastNegative: 'じゃなかった' },
+}
 const ADJ_LABEL = { i: 'い형용사', na: 'な형용사' }
+
+function isIiAdjective(a) {
+  // かわいい(귀엽다)의 끝 두 글자는 いい(좋다)와 별개다.
+  return a.type === 'i' && a.ruby[a.ruby.length - 1][0].endsWith('いい') && !a.reading.endsWith('かわいい')
+}
 
 // 어미를 붙이기 직전 모양 (高い → 高, 大きい → 大き, いい → よ)
 function adjStem(a, form) {
   if (a.type === 'na') return a.ruby.map(p => p.slice())
-  if (a.reading === 'いい') return form === 'present' ? [['い', '']] : [['よ', '']]
-  const pairs = a.ruby.map(p => p.slice())
-  const last = pairs[pairs.length - 1]
-  last[0] = last[0].slice(0, -1)
-  return pairs.filter(([t]) => t !== '')
+  if (form !== 'present' && isIiAdjective(a)) return [...trimKana(a.ruby, 2), ['よ', '']]
+  return trimKana(a.ruby, 1)
 }
 
-function adjForm(a, form) {
-  const pairs = [...adjStem(a, form), [ADJ_ENDINGS[a.type][form], '']]
-  return { pairs, ending: ADJ_ENDINGS[a.type][form], stem: adjStem(a, form), ...pairsToText(pairs) }
+function adjForm(a, form, register = 'polite') {
+  const endings = register === 'plain' ? PLAIN_ADJ_ENDINGS : ADJ_ENDINGS
+  return inflected(adjStem(a, form), endings[a.type][form])
 }
 
 // 규칙 설명 (한국어)
